@@ -1,0 +1,341 @@
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
+index f65916f..3a6b112 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
+@@ -52,6 +52,9 @@ declare class EMWDATNativeModule extends NativeModule<EMWDATModuleEvents> {
+     captureHighQualityPhoto(sessionId: string, config: PhotoConfiguration): Promise<void>;
+     startCameraStream(sessionId: string): Promise<void>;
+     stopCameraStream(sessionId: string): Promise<void>;
++    startStreamRecording(sessionId: string): Promise<string>;
++    stopStreamRecording(sessionId: string): Promise<string>;
++    cancelStreamRecording(sessionId: string): Promise<void>;
+     mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
+     startMockDeviceTestServer(port: number): Promise<number>;
+     stopMockDeviceTestServer(): Promise<void>;
+@@ -240,6 +243,12 @@ export declare function captureHighQualityPhoto(sessionId: string, config?: Phot
+ export declare function startCameraStream(sessionId: string): Promise<void>;
+ /** Stop the video stream while retaining the camera and photo child. */
+ export declare function stopCameraStream(sessionId: string): Promise<void>;
++/** Start muxing glasses stream frames into a local MP4. Returns the output path. */
++export declare function startStreamRecording(sessionId: string): Promise<string>;
++/** Finalize the stream MP4 and return its absolute path. */
++export declare function stopStreamRecording(sessionId: string): Promise<string>;
++/** Cancel an in-progress stream recording without returning a file. */
++export declare function cancelStreamRecording(sessionId: string): Promise<void>;
+ /** Debug-only: inject a DAT 1.0 mock service event. */
+ export declare function mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
+ /** Debug-only: start the SDK test server and return its bound port. */
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
+index 73f8554..af9ccb2 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
+@@ -338,6 +338,18 @@ export async function startCameraStream(sessionId) {
+ export async function stopCameraStream(sessionId) {
+     return EMWDATModule.stopCameraStream(sessionId);
+ }
++/** Start muxing glasses stream frames into a local MP4. Returns the output path. */
++export async function startStreamRecording(sessionId) {
++    return EMWDATModule.startStreamRecording(sessionId);
++}
++/** Finalize the stream MP4 and return its absolute path. */
++export async function stopStreamRecording(sessionId) {
++    return EMWDATModule.stopStreamRecording(sessionId);
++}
++/** Cancel an in-progress stream recording without returning a file. */
++export async function cancelStreamRecording(sessionId) {
++    return EMWDATModule.cancelStreamRecording(sessionId);
++}
+ /** Debug-only: inject a DAT 1.0 mock service event. */
+ export async function mockDeviceSimulate(deviceId, event) {
+     return EMWDATModule.mockDeviceSimulate(deviceId, event);
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
+index 8b83743..d3f88b4 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
+@@ -1,5 +1,5 @@
+ export { useMetaWearables } from "./useMetaWearables";
+ export { EMWDATStreamView } from "./EMWDATStreamView";
+-export { EMWDATModule, getSessionDevice, addInputsToSession, removeInputsFromSession, addMotionToSession, startMotion, stopMotion, removeMotionFromSession, addSpeechToSession, startSpeech, stopSpeech, removeSpeechFromSession, startVoiceInvocations, stopVoiceInvocations, respondToVoiceInvocation, getPendingVoiceInvocations, isVoiceInvocationLaunch, getPendingRegistrationRequests, respondToRegistrationRequest, startPhotoCapture, stopPhotoCapture, captureHighQualityPhoto, startCameraStream, stopCameraStream, mockDeviceSimulate, startMockDeviceTestServer, stopMockDeviceTestServer, mockSimulateRegistrationOutcome, addListener, setLogLevel, configure, getRegistrationState, getRegistrationStateAsync, startRegistration, startUnregistration, handleUrl, checkPermissionStatus, requestPermission, getDevices, getDevice, openFirmwareUpdate, openDATGlassesAppUpdate, createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, addDisplayToSession, renderDisplay, clearDisplay, removeDisplayFromSession, getDisplayState, enableMockDeviceKit, disableMockDeviceKit, isMockDeviceKitEnabled, pairMockDevice, unpairMockDevice, getMockDevices, mockDevicePowerOn, mockDevicePowerOff, mockDeviceDon, mockDeviceDoff, mockDeviceFold, mockDeviceUnfold, mockDeviceTap, mockDeviceTapAndHold, mockDeviceSetCameraFeed, mockDeviceSetCapturedImage, mockDeviceSetCameraFeedFromCamera, mockSetPermissionStatus, mockSetPermissionRequestResult, } from "./EMWDATModule";
++export { EMWDATModule, getSessionDevice, addInputsToSession, removeInputsFromSession, addMotionToSession, startMotion, stopMotion, removeMotionFromSession, addSpeechToSession, startSpeech, stopSpeech, removeSpeechFromSession, startVoiceInvocations, stopVoiceInvocations, respondToVoiceInvocation, getPendingVoiceInvocations, isVoiceInvocationLaunch, getPendingRegistrationRequests, respondToRegistrationRequest, startPhotoCapture, stopPhotoCapture, captureHighQualityPhoto, startCameraStream, stopCameraStream, startStreamRecording, stopStreamRecording, cancelStreamRecording, mockDeviceSimulate, startMockDeviceTestServer, stopMockDeviceTestServer, mockSimulateRegistrationOutcome, addListener, setLogLevel, configure, getRegistrationState, getRegistrationStateAsync, startRegistration, startUnregistration, handleUrl, checkPermissionStatus, requestPermission, getDevices, getDevice, openFirmwareUpdate, openDATGlassesAppUpdate, createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, addDisplayToSession, renderDisplay, clearDisplay, removeDisplayFromSession, getDisplayState, enableMockDeviceKit, disableMockDeviceKit, isMockDeviceKitEnabled, pairMockDevice, unpairMockDevice, getMockDevices, mockDevicePowerOn, mockDevicePowerOff, mockDeviceDon, mockDeviceDoff, mockDeviceFold, mockDeviceUnfold, mockDeviceTap, mockDeviceTapAndHold, mockDeviceSetCameraFeed, mockDeviceSetCapturedImage, mockDeviceSetCameraFeedFromCamera, mockSetPermissionStatus, mockSetPermissionRequestResult, } from "./EMWDATModule";
+ export * from "./EMWDAT.types";
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
+index ae79c71..d55e4ac 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
+@@ -4,7 +4,7 @@ export { useMetaWearables } from "./useMetaWearables";
+ export { EMWDATStreamView } from "./EMWDATStreamView";
+ // Native module + typed wrapper functions
+ // On web, resolved to EMWDATModule.web.ts via platform-specific file resolution
+-export { EMWDATModule, getSessionDevice, addInputsToSession, removeInputsFromSession, addMotionToSession, startMotion, stopMotion, removeMotionFromSession, addSpeechToSession, startSpeech, stopSpeech, removeSpeechFromSession, startVoiceInvocations, stopVoiceInvocations, respondToVoiceInvocation, getPendingVoiceInvocations, isVoiceInvocationLaunch, getPendingRegistrationRequests, respondToRegistrationRequest, startPhotoCapture, stopPhotoCapture, captureHighQualityPhoto, startCameraStream, stopCameraStream, mockDeviceSimulate, startMockDeviceTestServer, stopMockDeviceTestServer, mockSimulateRegistrationOutcome, addListener, setLogLevel, configure, getRegistrationState, getRegistrationStateAsync, startRegistration, startUnregistration, handleUrl, checkPermissionStatus, requestPermission, getDevices, getDevice, openFirmwareUpdate, openDATGlassesAppUpdate, 
++export { EMWDATModule, getSessionDevice, addInputsToSession, removeInputsFromSession, addMotionToSession, startMotion, stopMotion, removeMotionFromSession, addSpeechToSession, startSpeech, stopSpeech, removeSpeechFromSession, startVoiceInvocations, stopVoiceInvocations, respondToVoiceInvocation, getPendingVoiceInvocations, isVoiceInvocationLaunch, getPendingRegistrationRequests, respondToRegistrationRequest, startPhotoCapture, stopPhotoCapture, captureHighQualityPhoto, startCameraStream, stopCameraStream, startStreamRecording, stopStreamRecording, cancelStreamRecording, mockDeviceSimulate, startMockDeviceTestServer, stopMockDeviceTestServer, mockSimulateRegistrationOutcome, addListener, setLogLevel, configure, getRegistrationState, getRegistrationStateAsync, startRegistration, startUnregistration, handleUrl, checkPermissionStatus, requestPermission, getDevices, getDevice, openFirmwareUpdate, openDATGlassesAppUpdate, 
+ // Session-based streaming
+ createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, 
+ // Display
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
+index fea9e8e..fc245ae 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
+@@ -30,6 +30,7 @@ public final class CameraSessionManager {
+     private var captureTokens: [String: [AnyListenerToken]] = [:]
+     private var photoTokens: [String: AnyListenerToken] = [:]
+     private var hevcDecoders: [String: HEVCDecoder] = [:]
++    private var recorders: [String: StreamVideoRecorder] = [:]
+ 
+     // MARK: - Callbacks
+ 
+@@ -39,6 +40,37 @@ public final class CameraSessionManager {
+ 
+     private init() {}
+ 
++    // MARK: - Stream recording (phone-side mux of glasses frames)
++
++    public func startStreamRecording(sessionId: String) throws -> String {
++        guard cameras[sessionId] != nil else {
++            throw CameraSessionManagerError.cameraNotAvailable(sessionId)
++        }
++        if let existing = recorders[sessionId], existing.isRecording {
++            throw NSError(domain: "EMWDAT", code: 45, userInfo: [NSLocalizedDescriptionKey: "Recording already in progress"])
++        }
++        let recorder = StreamVideoRecorder()
++        let url = try recorder.start()
++        recorders[sessionId] = recorder
++        logger.info("Camera", "Stream recording started", context: ["sessionId": sessionId, "path": url.path])
++        return url.path
++    }
++
++    public func stopStreamRecording(sessionId: String) async throws -> String {
++        guard let recorder = recorders[sessionId] else {
++            throw NSError(domain: "EMWDAT", code: 42, userInfo: [NSLocalizedDescriptionKey: "No recording in progress"])
++        }
++        defer { recorders[sessionId] = nil }
++        let path = try await recorder.stop()
++        logger.info("Camera", "Stream recording stopped", context: ["sessionId": sessionId, "path": path])
++        return path
++    }
++
++    public func cancelStreamRecording(sessionId: String) {
++        recorders[sessionId]?.cancel()
++        recorders[sessionId] = nil
++    }
++
+     // MARK: - Configuration
+ 
+     /// Set the event emitter for sending events to JavaScript
+@@ -276,6 +308,10 @@ public final class CameraSessionManager {
+         // Forward to native view
+         frameCallback?(image)
+ 
++        if let recorder = recorders[sessionId], recorder.isRecording {
++            recorder.append(image: image)
++        }
++
+         // Emit metadata to JS
+         emitEvent("onVideoFrame", [
+             "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+@@ -340,6 +376,8 @@ public final class CameraSessionManager {
+         cameras[sessionId] = nil
+         hevcDecoders[sessionId]?.invalidate()
+         hevcDecoders[sessionId] = nil
++        recorders[sessionId]?.cancel()
++        recorders[sessionId] = nil
+         logger.debug("Camera", "Camera destroyed", context: ["sessionId": sessionId])
+     }
+ 
+@@ -492,3 +530,155 @@ public enum CameraSessionManagerError: LocalizedError {
+         }
+     }
+ }
++
++/// Graba frames del stream DAT (UIImage) a un MP4 H.264 local.
++@MainActor
++final class StreamVideoRecorder {
++    private var writer: AVAssetWriter?
++    private var videoInput: AVAssetWriterInput?
++    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
++    private var outputURL: URL?
++    private var started = false
++    private var frameIndex: Int64 = 0
++    private let fps: Int32 = 15
++
++    var isRecording: Bool { writer != nil }
++
++    func start() throws -> URL {
++        stopInternal(cancel: true)
++
++        let url = FileManager.default.temporaryDirectory
++            .appendingPathComponent("rayban_stream_\(Int(Date().timeIntervalSince1970 * 1000)).mp4")
++        if FileManager.default.fileExists(atPath: url.path) {
++            try? FileManager.default.removeItem(at: url)
++        }
++
++        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
++        let settings: [String: Any] = [
++            AVVideoCodecKey: AVVideoCodecType.h264,
++            AVVideoWidthKey: 504,
++            AVVideoHeightKey: 896,
++            AVVideoCompressionPropertiesKey: [
++                AVVideoAverageBitRateKey: 1_500_000,
++                AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel,
++            ],
++        ]
++        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
++        input.expectsMediaDataInRealTime = true
++        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
++            assetWriterInput: input,
++            sourcePixelBufferAttributes: [
++                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
++                kCVPixelBufferWidthKey as String: 504,
++                kCVPixelBufferHeightKey as String: 896,
++            ]
++        )
++        guard writer.canAdd(input) else {
++            throw NSError(domain: "EMWDAT", code: 40, userInfo: [NSLocalizedDescriptionKey: "Cannot add video input"])
++        }
++        writer.add(input)
++        guard writer.startWriting() else {
++            throw writer.error ?? NSError(domain: "EMWDAT", code: 41, userInfo: [NSLocalizedDescriptionKey: "Cannot start writer"])
++        }
++        writer.startSession(atSourceTime: .zero)
++
++        self.writer = writer
++        self.videoInput = input
++        self.adaptor = adaptor
++        self.outputURL = url
++        self.started = true
++        self.frameIndex = 0
++        return url
++    }
++
++    func append(image: UIImage) {
++        guard started, let writer, let input = videoInput, let adaptor else { return }
++        guard writer.status == .writing, input.isReadyForMoreMediaData else { return }
++        guard let buffer = pixelBuffer(from: image, width: 504, height: 896) else { return }
++
++        let time = CMTime(value: frameIndex, timescale: fps)
++        frameIndex += 1
++        _ = adaptor.append(buffer, withPresentationTime: time)
++    }
++
++    func stop() async throws -> String {
++        guard let writer, let input = videoInput, let url = outputURL else {
++            throw NSError(domain: "EMWDAT", code: 42, userInfo: [NSLocalizedDescriptionKey: "No recording in progress"])
++        }
++        started = false
++        input.markAsFinished()
++
++        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
++            writer.finishWriting {
++                continuation.resume()
++            }
++        }
++
++        let status = writer.status
++        let error = writer.error
++        stopInternal(cancel: false)
++
++        if status != .completed {
++            throw error ?? NSError(domain: "EMWDAT", code: 43, userInfo: [NSLocalizedDescriptionKey: "Recording finalize failed"])
++        }
++        if frameIndex < 2 {
++            throw NSError(domain: "EMWDAT", code: 44, userInfo: [NSLocalizedDescriptionKey: "Recording too short — no frames from glasses"])
++        }
++        return url.path
++    }
++
++    func cancel() {
++        stopInternal(cancel: true)
++    }
++
++    private func stopInternal(cancel: Bool) {
++        started = false
++        if cancel, let url = outputURL {
++            try? FileManager.default.removeItem(at: url)
++        }
++        writer = nil
++        videoInput = nil
++        adaptor = nil
++        outputURL = nil
++        frameIndex = 0
++    }
++
++    private func pixelBuffer(from image: UIImage, width: Int, height: Int) -> CVPixelBuffer? {
++        var buffer: CVPixelBuffer?
++        let attrs: [CFString: Any] = [
++            kCVPixelBufferCGImageCompatibilityKey: true,
++            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
++        ]
++        let status = CVPixelBufferCreate(
++            kCFAllocatorDefault,
++            width,
++            height,
++            kCVPixelFormatType_32BGRA,
++            attrs as CFDictionary,
++            &buffer
++        )
++        guard status == kCVReturnSuccess, let buffer else { return nil }
++
++        CVPixelBufferLockBaseAddress(buffer, [])
++        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
++
++        guard let context = CGContext(
++            data: CVPixelBufferGetBaseAddress(buffer),
++            width: width,
++            height: height,
++            bitsPerComponent: 8,
++            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
++            space: CGColorSpaceCreateDeviceRGB(),
++            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
++        ) else {
++            return nil
++        }
++
++        UIGraphicsPushContext(context)
++        context.translateBy(x: 0, y: CGFloat(height))
++        context.scaleBy(x: 1, y: -1)
++        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
++        UIGraphicsPopContext()
++        return buffer
++    }
++}
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
+index 63a17a5..0e6be4d 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
+@@ -624,6 +624,35 @@ public class EMWDATModule: Module {
+         AsyncFunction("stopCameraStream") { (id: String) in
+             try await MainActor.run { try CameraSessionManager.shared.stopCameraStream(id) }
+         }
++
++        AsyncFunction("startStreamRecording") { (sessionId: String, promise: Promise) in
++            Task { @MainActor in
++                do {
++                    let path = try CameraSessionManager.shared.startStreamRecording(sessionId: sessionId)
++                    promise.resolve(path)
++                } catch {
++                    promise.reject("STREAM_RECORD_START_FAILED", error.localizedDescription)
++                }
++            }
++        }
++
++        AsyncFunction("stopStreamRecording") { (sessionId: String, promise: Promise) in
++            Task { @MainActor in
++                do {
++                    let path = try await CameraSessionManager.shared.stopStreamRecording(sessionId: sessionId)
++                    promise.resolve(path)
++                } catch {
++                    promise.reject("STREAM_RECORD_STOP_FAILED", error.localizedDescription)
++                }
++            }
++        }
++
++        AsyncFunction("cancelStreamRecording") { (sessionId: String, promise: Promise) in
++            Task { @MainActor in
++                CameraSessionManager.shared.cancelStreamRecording(sessionId: sessionId)
++                promise.resolve(nil)
++            }
++        }
+         AsyncFunction("stopVoiceInvocations") { await ExperimentalCapabilitiesManager.shared.stopVoice() }
+         AsyncFunction("respondToVoiceInvocation") { (id: String, success: Bool, output: String?) in
+             try await ExperimentalCapabilitiesManager.shared.respondToVoice(id, success: success, output: output)

@@ -3,7 +3,15 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { promptMatricula } from '@/capture/application/stepPrompts';
@@ -15,13 +23,16 @@ import { BrandMark } from '@/components/BrandMark';
 import { PlateMask } from '@/components/PlateMask';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { StepTrack } from '@/components/StepTrack';
+import { getInspectionServices } from '@/inspection/composition/createInspectionServices';
+import { InspectionError } from '@/inspection/domain/model/InspectionError';
+import { isPlausiblePlate, normalizePlate } from '@/inspection/domain/model/Plate';
 import { useInforme } from '@/state/informe';
 import { colors, space } from '@/theme';
 
 export default function MatriculaScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const { plateUri, setPlateUri } = useInforme();
+  const { plateUri, applyVehicleRegistration } = useInforme();
   const { deviceName, captureFor, phone } = useCapture();
   const capture = captureFor('photo');
   const usingRayban = capture.source === 'rayban';
@@ -31,7 +42,10 @@ export default function MatriculaScreen() {
   const [ready, setReady] = useState(false);
   const [torch, setTorch] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
   const [pendingUri, setPendingUri] = useState<string | null>(null);
+  const [plateDraft, setPlateDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const pendingRef = useRef<string | null>(null);
@@ -76,6 +90,7 @@ export default function MatriculaScreen() {
 
     setBusy(true);
     setError(null);
+    setPlateDraft('');
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       if (usingRayban) {
@@ -83,6 +98,20 @@ export default function MatriculaScreen() {
       }
       const media = await capture.takePhoto();
       setPendingUri(media.uri);
+      setBusy(false);
+      setOcrBusy(true);
+      try {
+        const plate = await getInspectionServices().recognizePlate.execute(media.uri);
+        setPlateDraft(plate);
+      } catch (cause) {
+        setError(
+          cause instanceof InspectionError
+            ? cause.message
+            : 'No se ha podido leer la matrícula. Escríbela a mano.',
+        );
+      } finally {
+        setOcrBusy(false);
+      }
     } catch (cause) {
       const message =
         cause instanceof CaptureError
@@ -91,7 +120,6 @@ export default function MatriculaScreen() {
             ? cause.message
             : 'No se ha podido hacer la foto. Inténtalo de nuevo.';
       setError(message);
-    } finally {
       setBusy(false);
     }
   }, [capture, usingRayban, ready, permission?.granted]);
@@ -109,13 +137,32 @@ export default function MatriculaScreen() {
   });
 
   const savePending = async () => {
-    if (!pendingUri) {
+    if (!pendingUri || registering || ocrBusy) {
       return;
     }
-    setPlateUri(pendingUri);
-    setPendingUri(null);
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.push('/informe/danos');
+    const plate = normalizePlate(plateDraft);
+    if (!isPlausiblePlate(plate)) {
+      setError('Revisa la matrícula (ej. 1234ABC) antes de confirmar.');
+      return;
+    }
+    setRegistering(true);
+    setError(null);
+    try {
+      const registered = await getInspectionServices().registerVehicle.execute({ plate });
+      applyVehicleRegistration(registered, pendingUri);
+      setPendingUri(null);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.push('/informe/danos');
+    } catch (cause) {
+      const message =
+        cause instanceof InspectionError
+          ? cause.message
+          : 'No se ha podido registrar el vehículo. Revisa la matrícula o inténtalo de nuevo.';
+      setError(message);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setRegistering(false);
+    }
   };
 
   if (!usingRayban) {
@@ -251,19 +298,54 @@ export default function MatriculaScreen() {
         <View style={styles.review}>
           <Image contentFit="contain" source={{ uri: pendingUri }} style={styles.reviewImage} />
           <View style={[styles.reviewBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <Text style={styles.reviewTitle}>¿Usar esta matrícula?</Text>
-            <View style={styles.reviewActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setPendingUri(null)}
-                style={styles.ghost}
-              >
-                <Text style={styles.ghostLabel}>Repetir</Text>
-              </Pressable>
-              <View style={styles.reviewPrimary}>
-                <PrimaryButton label="Confirmar" onPress={() => void savePending()} />
+            <Text style={styles.reviewTitle}>Matrícula leída en el dispositivo</Text>
+            <Text style={styles.reviewHint}>Solo se envía el texto; la foto no sale del teléfono.</Text>
+            {ocrBusy ? (
+              <View style={styles.registering}>
+                <ActivityIndicator color={colors.yellow} />
+                <Text style={styles.registeringLabel}>Leyendo matrícula…</Text>
               </View>
-            </View>
+            ) : (
+              <TextInput
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={8}
+                onChangeText={(value) => setPlateDraft(normalizePlate(value))}
+                placeholder="1234ABC"
+                placeholderTextColor="rgba(255,255,255,0.35)"
+                style={styles.plateInput}
+                value={plateDraft}
+              />
+            )}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {registering ? (
+              <View style={styles.registering}>
+                <ActivityIndicator color={colors.yellow} />
+                <Text style={styles.registeringLabel}>Registrando vehículo…</Text>
+              </View>
+            ) : (
+              <View style={styles.reviewActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setError(null);
+                    setPlateDraft('');
+                    setOcrBusy(false);
+                    setPendingUri(null);
+                  }}
+                  style={styles.ghost}
+                >
+                  <Text style={styles.ghostLabel}>Repetir</Text>
+                </Pressable>
+                <View style={styles.reviewPrimary}>
+                  <PrimaryButton
+                    label="Confirmar"
+                    onPress={() => void savePending()}
+                    disabled={ocrBusy || !isPlausiblePlate(plateDraft)}
+                  />
+                </View>
+              </View>
+            )}
           </View>
         </View>
       ) : null}
@@ -451,6 +533,37 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 17,
     fontWeight: '700',
+  },
+  reviewHint: {
+    color: 'rgba(255,255,255,0.65)',
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: -6,
+  },
+  plateInput: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.22)',
+    borderCurve: 'continuous',
+    borderRadius: 12,
+    borderWidth: 1,
+    color: colors.white,
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: 3,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    textAlign: 'center',
+  },
+  registering: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 56,
+  },
+  registeringLabel: {
+    color: colors.white,
+    fontSize: 17,
+    fontWeight: '600',
   },
   reviewActions: {
     alignItems: 'center',

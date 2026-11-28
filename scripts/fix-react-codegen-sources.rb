@@ -1,11 +1,10 @@
-# Xcode collapses compile sources that share a basename; Expo may also skip
-# duplicates by inode. ReactCodegen then loses rnscreens Props.o → undefined
-# RNSScreenProps. Copy rnscreens sources to unique basenames and force-add them
-# to the ReactCodegen Sources phase (xcodeproj#add_file_reference is not enough).
+# Xcode / Expo skip Compile Sources that share a basename. ReactCodegen then
+# loses rnscreens Props.o → undefined RNSScreenProps at link time.
+#
+# Copy rnscreens colliding *.cpp to unique basenames and attach a dedicated
+# PBXBuildFile for each copy.
 
-require 'digest'
 require 'fileutils'
-require 'set'
 
 COLLIDING = %w[
   Props.cpp
@@ -15,18 +14,31 @@ COLLIDING = %w[
   ComponentDescriptors.cpp
 ].freeze
 
+def each_group(group, &block)
+  block.call(group)
+  group.groups.each { |child| each_group(child, &block) }
+end
+
 def fix_react_codegen_sources!(installer)
   project = installer.pods_project
   target = project.targets.find { |t| t.name == 'ReactCodegen' }
+  log = lambda do |msg|
+    if defined?(Pod::UI)
+      Pod::UI.puts msg
+    else
+      puts msg
+    end
+  end
+
   unless target
-    Pod::UI.puts '[fix-react-codegen] ReactCodegen target not found — skip'
+    log.call('[fix-react-codegen] ReactCodegen target not found — skip')
     return
   end
 
   sources_phase = target.source_build_phase
   flags = nil
   sources_phase.files.each do |bf|
-    next unless bf.file_ref&.path&.end_with?('.cpp')
+    next unless bf.file_ref&.path.to_s.end_with?('.cpp')
     settings = bf.settings
     next unless settings.is_a?(Hash) && settings['COMPILER_FLAGS']
     flags = settings['COMPILER_FLAGS']
@@ -34,48 +46,70 @@ def fix_react_codegen_sources!(installer)
   end
   flags ||= '-DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -DFOLLY_CFG_NO_COROUTINES=1 -Wno-comma -Wno-shorten-64-to-32 -std=c++20'
 
-  renamed = 0
-  project.files.each do |file_ref|
-    basename = file_ref.path.to_s
-    next unless COLLIDING.include?(basename) || basename.start_with?('rnscreens_')
+  seen = {}
+  sources_phase.files.reject! do |bf|
+    uuid = bf.uuid
+    if seen[uuid]
+      true
+    else
+      seen[uuid] = true
+      false
+    end
+  end
 
+  rnscreens_group = nil
+  each_group(project.main_group) do |group|
     begin
-      group_dir = file_ref.real_path.dirname.to_s
+      path = group.real_path.to_s
     rescue StandardError
       next
     end
-    next unless group_dir.include?('/react/renderer/components/rnscreens')
+    next unless path.end_with?('/react/renderer/components/rnscreens')
+    rnscreens_group = group
+    break
+  end
 
-    original_name = basename.start_with?('rnscreens_') ? basename.sub(/^rnscreens_/, '') : basename
-    next unless COLLIDING.include?(original_name)
+  unless rnscreens_group
+    log.call('[fix-react-codegen] codegen rnscreens group not found — skip')
+    return
+  end
 
+  group_dir = rnscreens_group.real_path.to_s
+  log.call("[fix-react-codegen] rnscreens dir=#{group_dir}")
+  added = 0
+
+  COLLIDING.each do |original_name|
     original_path = File.join(group_dir, original_name)
-    next unless File.exist?(original_path)
+    unless File.exist?(original_path)
+      log.call("[fix-react-codegen] missing #{original_path}")
+      next
+    end
 
     unique_name = "rnscreens_#{original_name}"
     unique_path = File.join(group_dir, unique_name)
     FileUtils.cp(original_path, unique_path)
 
-    file_ref.path = unique_name
-    file_ref.name = unique_name
-
-    already = sources_phase.files.any? { |bf| bf.file_ref == file_ref }
-    unless already
-      build_file = project.new(Xcodeproj::Project::Object::PBXBuildFile)
-      build_file.file_ref = file_ref
-      build_file.settings = { 'COMPILER_FLAGS' => flags }
-      sources_phase.files << build_file
-      Pod::UI.puts "[fix-react-codegen] + Sources #{unique_name}"
+    file_ref = rnscreens_group.files.find { |f| f.path.to_s == unique_name }
+    unless file_ref
+      file_ref = rnscreens_group.new_file(unique_path)
+      file_ref.name = unique_name
+      file_ref.path = unique_name
     end
 
-    renamed += 1
-    Pod::UI.puts "[fix-react-codegen] copied #{original_name} → #{unique_name}"
+    already = sources_phase.files.any? { |bf| bf.file_ref == file_ref }
+    if already
+      log.call("[fix-react-codegen] already in Sources #{unique_name}")
+      next
+    end
+
+    build_file = project.new(Xcodeproj::Project::Object::PBXBuildFile)
+    build_file.file_ref = file_ref
+    build_file.settings = { 'COMPILER_FLAGS' => flags }
+    sources_phase.files << build_file
+    added += 1
+    log.call("[fix-react-codegen] + Sources #{unique_name}")
   end
 
-  if renamed > 0
-    project.save
-    Pod::UI.puts "[fix-react-codegen] uniquified #{renamed} source(s)"
-  else
-    Pod::UI.puts '[fix-react-codegen] no colliding rnscreens sources found'
-  end
+  project.save
+  log.call("[fix-react-codegen] ensured #{added} uniquified source(s)")
 end

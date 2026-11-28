@@ -9,8 +9,10 @@ import {
   removeCameraFromSession,
   removeInputsFromSession,
   requestPermission,
+  startCameraStream,
   startPhotoCapture,
   startSession,
+  stopCameraStream,
   stopPhotoCapture,
   stopSession,
   type Device,
@@ -121,6 +123,9 @@ export class RaybanSessionActor {
   private orphanSessionId: string | null = null;
   private photoReady = false;
   private photoRestarting = false;
+  /** `photo` = flancos/matrícula; `stream` = vídeo 360 daños. */
+  private cameraMode: 'photo' | 'stream' = 'photo';
+  private streamReady = false;
   private lastFailure: ArmFailure | null = null;
   private chain: Promise<void> = Promise.resolve();
   private inputSub: { remove: () => void } | null = null;
@@ -222,6 +227,9 @@ export class RaybanSessionActor {
     log('ensureReadySession after reconcile', 'phase=', this.phase, 'session=', this.sessionId);
 
     if (this.phase === 'ready' && this.sessionId) {
+      if (this.cameraMode === 'stream') {
+        await this.attachCameraAndPhoto(this.sessionId);
+      }
       if (!this.photoReady) {
         log('photo not ready — recreating camera');
         try {
@@ -246,8 +254,51 @@ export class RaybanSessionActor {
     );
   }
 
+  /** Cambia la cámara a stream (vídeo 360). Photo y stream no coexisten. */
+  async ensureStreamSession(): Promise<string> {
+    const sessionId = await this.ensureReadySessionBase();
+    if (this.cameraMode === 'stream' && this.streamReady) {
+      try {
+        await startCameraStream(sessionId);
+      } catch {
+        // ya streaming
+      }
+      return sessionId;
+    }
+    await this.attachCameraStream(sessionId);
+    return sessionId;
+  }
+
+  async restorePhotoMode(): Promise<void> {
+    if (!this.sessionId || this.phase !== 'ready') {
+      return;
+    }
+    if (this.cameraMode === 'photo' && this.photoReady) {
+      return;
+    }
+    await this.attachCameraAndPhoto(this.sessionId);
+  }
+
   isPhotoReady() {
     return this.photoReady && this.phase === 'ready';
+  }
+
+  /** Sesión lista sin forzar modo foto (base para stream). */
+  private async ensureReadySessionBase(): Promise<string> {
+    this.wantActive = true;
+    if (this.phase === 'blocked') {
+      this.phase = 'idle';
+    }
+    await this.scheduleReconcile();
+    if (this.phase === 'ready' && this.sessionId) {
+      return this.sessionId;
+    }
+    const detail = this.lastFailure?.message;
+    throw new Error(
+      detail
+        ? `Sesión Ray-Ban no disponible: ${detail}`
+        : 'Sesión Ray-Ban no disponible. Revisa el permiso de cámara en Meta AI y que las gafas estén conectadas.',
+    );
   }
 
   private scheduleReconcile(): Promise<void> {
@@ -493,6 +544,8 @@ export class RaybanSessionActor {
         // Dejar que el nativo asiente la capability antes de photo.start().
         await delay(200);
         await this.startPhotoChild(sessionId);
+        this.cameraMode = 'photo';
+        this.streamReady = false;
         return;
       } catch (error) {
         lastError = errorMessage(error);
@@ -504,9 +557,51 @@ export class RaybanSessionActor {
     throw new Error(lastError || 'Photo setup failed');
   }
 
+  private async attachCameraStream(sessionId: string) {
+    let lastError: string | null = null;
+    for (let attempt = 1; attempt <= MAX_CAMERA_ATTEMPTS; attempt += 1) {
+      if (!this.wantActive) {
+        throw new Error('aborted');
+      }
+      log('camera+stream attempt', attempt);
+      try {
+        await this.stripCamera(sessionId);
+        await addCameraToSession(sessionId, {
+          startStream: true,
+          resolution: 'medium',
+          frameRate: 15,
+          videoCodec: 'raw',
+        });
+        log('camera added (stream)');
+        await delay(300);
+        try {
+          await startCameraStream(sessionId);
+        } catch {
+          // startStream:true ya lo arrancó
+        }
+        this.cameraMode = 'stream';
+        this.streamReady = true;
+        this.photoReady = false;
+        return;
+      } catch (error) {
+        lastError = errorMessage(error);
+        log('camera+stream attempt failed', attempt, lastError);
+        await this.stripCamera(sessionId);
+        await delay(400);
+      }
+    }
+    throw new Error(lastError || 'Stream setup failed');
+  }
+
   private async stripCamera(sessionId: string) {
     this.cancelPhotoWait();
     this.photoReady = false;
+    this.streamReady = false;
+    try {
+      await stopCameraStream(sessionId);
+    } catch {
+      // ignore
+    }
     try {
       await stopPhotoCapture(sessionId);
     } catch {
@@ -549,6 +644,7 @@ export class RaybanSessionActor {
           (payload.state === 'stopped' || payload.state === 'inactive') &&
           this.phase === 'ready' &&
           this.wantActive &&
+          this.cameraMode === 'photo' &&
           !this.photoRestarting
         ) {
           this.photoRestarting = true;

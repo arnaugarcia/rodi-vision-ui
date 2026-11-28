@@ -1,9 +1,12 @@
 import {
   addListener,
+  cancelStreamRecording,
   captureHighQualityPhoto,
   checkPermissionStatus,
   getDevices,
   requestPermission,
+  startStreamRecording,
+  stopStreamRecording,
   type Device,
   type PhotoCaptureData,
 } from '@chrisgocode/expo-meta-wearables-dat';
@@ -39,15 +42,16 @@ function log(...args: unknown[]) {
 
 /**
  * Adaptador: Ray-Ban Meta vía Wearables Device Access Toolkit (DAT 1.0).
- * Reutiliza la sesión armada por RaybanInputBridge (botón físico + foto HQ).
+ * Foto HQ + vídeo 360 (mux nativo del stream en el iPhone).
  */
 export class RaybanCaptureAdapter implements CapturePort {
   readonly source = 'rayban' as const;
+  private recordingSessionId: string | null = null;
 
   constructor(private readonly inputBridge: RaybanInputBridge) {}
 
   supports(kind: 'photo' | 'video') {
-    return kind === 'photo';
+    return kind === 'photo' || kind === 'video';
   }
 
   async isAvailable() {
@@ -103,7 +107,6 @@ export class RaybanCaptureAdapter implements CapturePort {
 
     log('takePhoto', sessionId);
 
-    // Escuchar ANTES de disparar: el evento HQ y el progreso no hacen replay.
     const uri = await new Promise<string>((resolve, reject) => {
       let settled = false;
       let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -186,7 +189,6 @@ export class RaybanCaptureAdapter implements CapturePort {
         });
       }, PHOTO_TIMEOUT_MS);
 
-      // medium/medium: transferencia Classic BT más fiable que large/high.
       void captureHighQualityPhoto(sessionId, {
         resolution: 'medium',
         quality: 'medium',
@@ -211,21 +213,83 @@ export class RaybanCaptureAdapter implements CapturePort {
     return { uri, kind: 'photo', source: this.source };
   }
 
-  async startVideo(): Promise<void> {
-    throw new CaptureError(
-      'El vídeo 360 con Ray-Ban Meta aún no está disponible en este adaptador.',
-      'UNSUPPORTED',
-    );
+  async startVideo(options?: { maxDurationSec?: number }): Promise<void> {
+    if (this.recordingSessionId) {
+      return;
+    }
+    await this.ensureReady();
+    let sessionId: string;
+    try {
+      sessionId = await this.inputBridge.ensureStreamSession();
+    } catch (error) {
+      throw new CaptureError(
+        error instanceof Error ? error.message : 'No se pudo abrir el stream de las gafas.',
+        'NOT_AVAILABLE',
+      );
+    }
+
+    // Dar tiempo a que lleguen frames antes de abrir el muxer.
+    await delay(500);
+    try {
+      const path = await startStreamRecording(sessionId);
+      log('stream recording started', path, 'max', options?.maxDurationSec);
+      this.recordingSessionId = sessionId;
+    } catch (error) {
+      try {
+        await this.inputBridge.restorePhotoMode();
+      } catch {
+        // ignore
+      }
+      throw new CaptureError(
+        error instanceof Error ? error.message : 'No se pudo iniciar la grabación con gafas.',
+        'CAPTURE_FAILED',
+      );
+    }
   }
 
   async stopVideo(): Promise<CapturedMedia> {
-    throw new CaptureError(
-      'El vídeo 360 con Ray-Ban Meta aún no está disponible en este adaptador.',
-      'UNSUPPORTED',
-    );
+    const sessionId = this.recordingSessionId;
+    if (!sessionId) {
+      throw new CaptureError('No hay una grabación en curso con las gafas.', 'NOT_READY');
+    }
+    this.recordingSessionId = null;
+    try {
+      const path = await stopStreamRecording(sessionId);
+      log('stream recording stopped', path);
+      return { uri: toFileUri(path), kind: 'video', source: this.source };
+    } catch (error) {
+      try {
+        await cancelStreamRecording(sessionId);
+      } catch {
+        // ignore
+      }
+      throw new CaptureError(
+        error instanceof Error ? error.message : 'No se pudo finalizar el vídeo de las gafas.',
+        'CAPTURE_FAILED',
+      );
+    } finally {
+      try {
+        await this.inputBridge.restorePhotoMode();
+      } catch (error) {
+        log('restore photo mode failed', error);
+      }
+    }
   }
 
   async release() {
-    // La sesión la cierra RaybanInputBridge al salir del paso.
+    if (this.recordingSessionId) {
+      try {
+        await cancelStreamRecording(this.recordingSessionId);
+      } catch {
+        // ignore
+      }
+      this.recordingSessionId = null;
+    }
   }
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }

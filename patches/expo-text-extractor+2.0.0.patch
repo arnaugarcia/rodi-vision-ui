@@ -1,0 +1,32 @@
+diff --git a/node_modules/expo-text-extractor/ios/ExpoTextExtractorModule.swift b/node_modules/expo-text-extractor/ios/ExpoTextExtractorModule.swift
+index 1111111..2222222 100644
+--- a/node_modules/expo-text-extractor/ios/ExpoTextExtractorModule.swift
++++ b/node_modules/expo-text-extractor/ios/ExpoTextExtractorModule.swift
+@@ -17,18 +17,25 @@ public class ExpoTextExtractorModule: Module {
+                     throw Exception.init(name: "err", description: "err")
+                 }
+ 
+-                let requestHandler = VNImageRequestHandler(cgImage: cgImage)
++                let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                 let request = VNRecognizeTextRequest { (request, error ) in
+                     guard let observations = request.results as? [VNRecognizedTextObservation] else {
+                         return promise.resolve([])
+                     }
+ 
+                     let recognizedTexts = observations.compactMap { observation in
+-                        observation.topCandidates(1).first?.string
++                        observation.topCandidates(3).first?.string
+                     }
+ 
+                     promise.resolve(recognizedTexts)
+                 }
++                // Matrículas: precisión alta y sin “corrección” ortográfica que inventa palabras.
++                request.recognitionLevel = .accurate
++                request.usesLanguageCorrection = false
++                if #available(iOS 16.0, *) {
++                    request.automaticallyDetectsLanguage = false
++                    request.recognitionLanguages = ["es-ES", "en-US"]
++                }
+ 
+                 try requestHandler.perform([request])
+             } catch {

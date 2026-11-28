@@ -14,9 +14,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { submitInforme } from '@/api/informe';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { StepHeader } from '@/components/StepHeader';
+import { getInspectionServices } from '@/inspection/composition/createInspectionServices';
+import { InspectionError } from '@/inspection/domain/model/InspectionError';
+import { type InspectionReport } from '@/inspection/domain/model/Report';
 import { useInforme } from '@/state/informe';
 import { TIRES } from '@/tires';
 import { colors, space } from '@/theme';
@@ -27,18 +29,35 @@ function isValidEmail(value: string) {
   return EMAIL_PATTERN.test(value.trim());
 }
 
+function statusLabel(status: string) {
+  switch (status.toLowerCase()) {
+    case 'pending':
+      return 'En cola…';
+    case 'processing':
+      return 'Procesando vídeo e informe…';
+    case 'ready':
+      return 'Informe listo';
+    case 'failed':
+      return 'El informe ha fallado';
+    default:
+      return status;
+  }
+}
+
 export default function EnvioScreen() {
   const insets = useSafeAreaInsets();
-  const { plateUri, damageVideoUri, tirePhotos, reset } = useInforme();
+  const { plateUri, damageVideoUri, tirePhotos, vehicle, reset } = useInforme();
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reportStatus, setReportStatus] = useState<InspectionReport | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   const tireCount = TIRES.filter((tire) => Boolean(tirePhotos[tire.id])).length;
   const emailOk = isValidEmail(email);
   const showEmailError = touched && email.trim().length > 0 && !emailOk;
+  const canSend = emailOk && Boolean(vehicle?.id) && Boolean(damageVideoUri);
 
   const finish = () => {
     reset();
@@ -51,39 +70,68 @@ export default function EnvioScreen() {
     if (!emailOk) {
       return;
     }
+    if (!vehicle?.id) {
+      setError('Falta registrar el vehículo (paso matrícula).');
+      return;
+    }
+    if (!damageVideoUri) {
+      setError('Falta el vídeo 360 del paso de daños.');
+      return;
+    }
 
     const recipient = email.trim();
     setSending(true);
+    setReportStatus(null);
     try {
-      await submitInforme({
-        email: recipient,
-        plateUri,
-        damageVideoUri,
-        tirePhotos,
-      });
-      setSentTo(recipient);
+      const result = await getInspectionServices().submitWalkaroundReport.execute(
+        {
+          vehicleId: vehicle.id,
+          emailTo: recipient,
+          videoUri: damageVideoUri,
+        },
+        (status) => setReportStatus(status),
+      );
+
+      if (result.status.status.toLowerCase() === 'failed') {
+        setError(result.status.error || 'El backend no ha podido generar el informe.');
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+
+      setSentTo(result.status.emailTo || recipient);
+      setReportStatus(result.status);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      const code = cause instanceof Error ? cause.message : '';
-      if (code === 'API_URL_MISSING') {
-        setError('Falta configurar EXPO_PUBLIC_API_URL para el backend.');
-      } else {
-        setError('No se ha podido enviar el informe. Inténtalo de nuevo.');
-      }
+      const message =
+        cause instanceof InspectionError
+          ? cause.message
+          : 'No se ha podido enviar el informe. Inténtalo de nuevo.';
+      setError(message);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSending(false);
     }
   };
 
   if (sentTo) {
+    const findings = reportStatus?.findings?.length ?? 0;
     return (
       <View style={styles.screen}>
         <StepHeader stepIndex={3} title="Informe enviado" onBack={finish} />
         <View style={styles.content}>
           <Text style={styles.lead}>Listo</Text>
           <Text style={styles.body}>
-            El informe se ha enviado a {sentTo}. El cliente recibirá el correo con las capturas.
+            El informe se ha enviado a {sentTo}
+            {reportStatus?.pdfReady ? ' (PDF generado)' : ''}.
           </Text>
+          {vehicle?.plate || vehicle?.brand ? (
+            <Text style={styles.meta}>
+              {[vehicle?.plate, vehicle?.brand, vehicle?.model].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+          {findings > 0 ? (
+            <Text style={styles.meta}>{findings} hallazgo(s) detectado(s) en el vídeo.</Text>
+          ) : null}
         </View>
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <PrimaryButton label="Volver al inicio" onPress={finish} />
@@ -102,9 +150,15 @@ export default function EnvioScreen() {
         <View style={styles.content}>
           <Text style={styles.lead}>Email del cliente</Text>
           <Text style={styles.body}>
-            Introduce el correo al que el backend enviará el informe con matrícula, vídeo 360 y
-            flancos.
+            El backend procesará el vídeo 360, generará el PDF con vehículo y flancos, y lo enviará
+            por correo.
           </Text>
+
+          {vehicle?.plate || vehicle?.brand ? (
+            <Text style={styles.meta}>
+              {[vehicle?.plate, vehicle?.brand, vehicle?.model].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={styles.label}>Correo electrónico</Text>
@@ -150,17 +204,27 @@ export default function EnvioScreen() {
           </View>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {!vehicle?.id ? (
+            <Text style={styles.fieldError}>
+              No hay vehículo registrado. Vuelve al paso de matrícula.
+            </Text>
+          ) : null}
+          {!damageVideoUri ? (
+            <Text style={styles.fieldError}>Falta el vídeo 360 del paso de daños.</Text>
+          ) : null}
         </View>
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           {sending ? (
             <View style={styles.sending}>
               <ActivityIndicator color={colors.ink} />
-              <Text style={styles.sendingLabel}>Enviando al servidor…</Text>
+              <Text style={styles.sendingLabel}>
+                {reportStatus ? statusLabel(reportStatus.status) : 'Subiendo vídeo…'}
+              </Text>
             </View>
           ) : (
             <PrimaryButton
-              disabled={!emailOk}
+              disabled={!canSend}
               label="Enviar informe"
               onPress={() => void sendInforme()}
             />
@@ -195,6 +259,11 @@ const styles = StyleSheet.create({
   body: {
     color: colors.muted,
     fontSize: 17,
+  },
+  meta: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '600',
   },
   field: {
     gap: 8,

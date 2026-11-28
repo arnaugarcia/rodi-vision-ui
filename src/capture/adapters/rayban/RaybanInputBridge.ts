@@ -43,4 +43,12 @@ export class RaybanInputBridge {
   async ensureArmedSession(): Promise<string> {
     return this.session.ensureReadySession();
   }
+
+  async ensureStreamSession(): Promise<string> {
+    return this.session.ensureStreamSession();
+  }
+
+  async restorePhotoMode(): Promise<void> {
+    await this.session.restorePhotoMode();
+  }
 }

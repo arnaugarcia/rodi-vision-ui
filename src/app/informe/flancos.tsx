@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
@@ -24,6 +25,9 @@ import { CarDiagram } from '@/components/CarDiagram';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { StepHeader } from '@/components/StepHeader';
 import { TireGuide } from '@/components/TireGuide';
+import { getInspectionServices } from '@/inspection/composition/createInspectionServices';
+import { InspectionError } from '@/inspection/domain/model/InspectionError';
+import { labelMissingFields } from '@/inspection/domain/model/missingFieldLabels';
 import { useInforme } from '@/state/informe';
 import { TIRES, type TireId } from '@/tires';
 import { colors, space } from '@/theme';
@@ -32,7 +36,15 @@ export default function FlancosScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { width: windowWidth } = useWindowDimensions();
-  const { tirePhotos, setTirePhoto, tiresComplete } = useInforme();
+  const {
+    tirePhotos,
+    setTirePhoto,
+    tiresComplete,
+    vehicle,
+    tyreIds,
+    tireAnalyses,
+    setTireAnalysis,
+  } = useInforme();
   const { captureFor, phone, deviceName } = useCapture();
   const capturePort = captureFor('photo');
   const usingRayban = capturePort.source === 'rayban';
@@ -42,6 +54,7 @@ export default function FlancosScreen() {
   const [ready, setReady] = useState(false);
   const [torch, setTorch] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [pendingUri, setPendingUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
@@ -59,7 +72,32 @@ export default function FlancosScreen() {
     [activeId],
   );
 
-  const doneCount = TIRES.filter((tire) => Boolean(tirePhotos[tire.id])).length;
+  const usesApi = Boolean(vehicle);
+  const completedMap = useMemo(() => {
+    const map: Partial<Record<TireId, boolean>> = {};
+    for (const tire of TIRES) {
+      map[tire.id] = usesApi
+        ? Boolean(tireAnalyses[tire.id]?.complete)
+        : Boolean(tirePhotos[tire.id]);
+    }
+    return map;
+  }, [usesApi, tireAnalyses, tirePhotos]);
+
+  const partialMap = useMemo(() => {
+    const map: Partial<Record<TireId, boolean>> = {};
+    for (const tire of TIRES) {
+      const analysis = tireAnalyses[tire.id];
+      map[tire.id] = Boolean(analysis && !analysis.complete);
+    }
+    return map;
+  }, [tireAnalyses]);
+
+  const doneCount = TIRES.filter((tire) => completedMap[tire.id]).length;
+  const activeAnalysis = activeId ? tireAnalyses[activeId] : undefined;
+  const activeMissingHint =
+    activeAnalysis && !activeAnalysis.complete && activeAnalysis.missing.length > 0
+      ? `Falta: ${labelMissingFields(activeAnalysis.missing)}. Otra foto del flanco.`
+      : null;
   const diagramWidth = Math.min(windowWidth - space.screen * 2 - 120, 300);
 
   useEffect(() => {
@@ -142,24 +180,69 @@ export default function FlancosScreen() {
     enabled: !pendingUri,
   });
 
+  const advanceAfterTire = (savedId: TireId, nextCompleted: Partial<Record<TireId, boolean>>) => {
+    const remaining = TIRES.find((tire) => tire.id !== savedId && !nextCompleted[tire.id]);
+    if (remaining) {
+      setActiveId(remaining.id);
+      setReady(false);
+      setError(null);
+    } else {
+      closeCamera();
+    }
+  };
+
   const savePending = async () => {
-    if (!pendingUri || !activeId) {
+    if (!pendingUri || !activeId || analyzing) {
       return;
     }
     const savedId = activeId;
     const savedUri = pendingUri;
+    const apiTyreId = tyreIds[savedId];
+
+    if (vehicle?.id && apiTyreId) {
+      setAnalyzing(true);
+      setError(null);
+      try {
+        const result = await getInspectionServices().analyzeSidewall.execute({
+          vehicleId: vehicle.id,
+          tyreId: apiTyreId,
+          photoUri: savedUri,
+        });
+        setTireAnalysis(savedId, result);
+        setTirePhoto(savedId, savedUri);
+        setPendingUri(null);
+
+        if (!result.complete) {
+          const missingLabel = labelMissingFields(result.missing);
+          setError(
+            missingLabel
+              ? `Aún falta: ${missingLabel}. Haz otra foto del mismo flanco.`
+              : 'Datos incompletos. Haz otra foto del mismo flanco.',
+          );
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          return;
+        }
+
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const nextCompleted = { ...completedMap, [savedId]: true };
+        advanceAfterTire(savedId, nextCompleted);
+      } catch (cause) {
+        const message =
+          cause instanceof InspectionError
+            ? cause.message
+            : 'No se ha podido analizar el flanco. Inténtalo de nuevo.';
+        setError(message);
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } finally {
+        setAnalyzing(false);
+      }
+      return;
+    }
+
     setTirePhoto(savedId, savedUri);
     setPendingUri(null);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
-    const updated = { ...tirePhotos, [savedId]: savedUri };
-    const remaining = TIRES.find((tire) => !updated[tire.id]);
-    if (remaining) {
-      setActiveId(remaining.id);
-      setReady(false);
-    } else {
-      closeCamera();
-    }
+    advanceAfterTire(savedId, { ...completedMap, [savedId]: true });
   };
 
   if (activeId && activeTire) {
@@ -227,13 +310,19 @@ export default function FlancosScreen() {
               compact
               width={118}
               photos={tirePhotos}
+              completed={completedMap}
+              partial={partialMap}
               activeId={activeId}
             />
             <View style={styles.headerCopy}>
               <Text style={styles.headerKicker}>Paso 3 · flanco</Text>
               <Text style={styles.headerTitle}>{activeTire.label}</Text>
               <Text style={styles.headerBody}>
-                {usingRayban ? 'Botón de captura en las gafas' : 'Centra el flanco en el círculo'}
+                {activeMissingHint
+                  ? activeMissingHint
+                  : usingRayban
+                    ? 'Botón de captura en las gafas'
+                    : 'Centra el flanco en el círculo'}
               </Text>
             </View>
           </View>
@@ -281,18 +370,29 @@ export default function FlancosScreen() {
             <Image contentFit="contain" source={{ uri: pendingUri }} style={styles.reviewImage} />
             <View style={[styles.reviewBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
               <Text style={styles.reviewTitle}>¿Guardar flanco {activeTire.short}?</Text>
-              <View style={styles.reviewActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPendingUri(null)}
-                  style={styles.ghost}
-                >
-                  <Text style={styles.ghostLabel}>Repetir</Text>
-                </Pressable>
-                <View style={styles.reviewPrimary}>
-                  <PrimaryButton label="Guardar" onPress={() => void savePending()} />
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              {analyzing ? (
+                <View style={styles.analyzing}>
+                  <ActivityIndicator color={colors.yellow} />
+                  <Text style={styles.analyzingLabel}>Analizando flanco…</Text>
                 </View>
-              </View>
+              ) : (
+                <View style={styles.reviewActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setError(null);
+                      setPendingUri(null);
+                    }}
+                    style={styles.ghost}
+                  >
+                    <Text style={styles.ghostLabel}>Repetir</Text>
+                  </Pressable>
+                  <View style={styles.reviewPrimary}>
+                    <PrimaryButton label="Guardar" onPress={() => void savePending()} />
+                  </View>
+                </View>
+              )}
             </View>
           </View>
         ) : null}
@@ -313,7 +413,8 @@ export default function FlancosScreen() {
       >
         <Text style={styles.lead}>Fotografía el flanco de las 4 ruedas.</Text>
         <Text style={styles.body}>
-          Toca un neumático. En cámara verás el esquema arriba y un círculo para centrar el flanco.
+          Puede hacer falta más de una foto por neumático hasta leer talla completa (ancho, perfil,
+          R y llanta).
         </Text>
 
         <View style={styles.diagramCard}>
@@ -322,6 +423,8 @@ export default function FlancosScreen() {
             <CarDiagram
               width={diagramWidth}
               photos={tirePhotos}
+              completed={completedMap}
+              partial={partialMap}
               activeId={activeId}
               onSelect={openTire}
             />
@@ -332,24 +435,54 @@ export default function FlancosScreen() {
 
         <View style={styles.list}>
           {TIRES.map((tire) => {
-            const done = Boolean(tirePhotos[tire.id]);
+            const done = Boolean(completedMap[tire.id]);
+            const analysis = tireAnalyses[tire.id];
+            const isPartial = analysis != null && !analysis.complete;
+            const missingLabel =
+              analysis != null && !analysis.complete && analysis.missing.length > 0
+                ? labelMissingFields(analysis.missing)
+                : null;
             return (
               <Pressable
                 key={tire.id}
                 accessibilityRole="button"
                 onPress={() => openTire(tire.id)}
-                style={[styles.row, done ? styles.rowDone : null]}
+                style={[
+                  styles.row,
+                  done ? styles.rowDone : null,
+                  isPartial ? styles.rowPartial : null,
+                ]}
               >
-                <View style={[styles.dot, done ? styles.dotDone : null]}>
-                  <Text style={[styles.dotLabel, done ? styles.dotLabelDone : null]}>
+                <View
+                  style={[
+                    styles.dot,
+                    done ? styles.dotDone : null,
+                    isPartial ? styles.dotPartial : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dotLabel,
+                      done ? styles.dotLabelDone : null,
+                      isPartial ? styles.dotLabelPartial : null,
+                    ]}
+                  >
                     {tire.short}
                   </Text>
                 </View>
                 <View style={styles.rowCopy}>
                   <Text style={styles.rowTitle}>{tire.label}</Text>
-                  <Text style={styles.rowMeta}>{done ? 'Foto guardada' : 'Pendiente'}</Text>
+                  <Text style={styles.rowMeta}>
+                    {done
+                      ? 'Datos completos'
+                      : missingLabel
+                        ? `Falta: ${missingLabel}`
+                        : 'Pendiente'}
+                  </Text>
                 </View>
-                <Text style={styles.rowAction}>{done ? 'Repetir' : 'Foto'}</Text>
+                <Text style={styles.rowAction}>
+                  {done ? 'Repetir' : isPartial ? 'Otra foto' : 'Foto'}
+                </Text>
               </Pressable>
             );
           })}
@@ -437,6 +570,9 @@ const styles = StyleSheet.create({
   rowDone: {
     borderColor: colors.success,
   },
+  rowPartial: {
+    borderColor: colors.yellow,
+  },
   dot: {
     alignItems: 'center',
     backgroundColor: colors.canvas,
@@ -452,6 +588,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     borderColor: colors.success,
   },
+  dotPartial: {
+    backgroundColor: colors.yellow,
+    borderColor: colors.ink,
+  },
   dotLabel: {
     color: colors.ink,
     fontSize: 12,
@@ -459,6 +599,9 @@ const styles = StyleSheet.create({
   },
   dotLabelDone: {
     color: colors.white,
+  },
+  dotLabelPartial: {
+    color: colors.ink,
   },
   rowCopy: {
     flex: 1,
@@ -622,6 +765,17 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 17,
     fontWeight: '700',
+  },
+  analyzing: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 56,
+  },
+  analyzingLabel: {
+    color: colors.white,
+    fontSize: 17,
+    fontWeight: '600',
   },
   reviewActions: {
     alignItems: 'center',
