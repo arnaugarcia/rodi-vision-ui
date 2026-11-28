@@ -139,10 +139,6 @@ export interface ReportAcceptedResponse {
      * 
      */
     message: string;
-    /**
-     * 
-     */
-    generateReport: boolean;
 }
 /**
  * 
