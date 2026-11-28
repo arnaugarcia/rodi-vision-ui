@@ -72,6 +72,14 @@
           "urlScheme": "rodivision",
           "bluetoothUsageDescription": "Rodi Vision usa Bluetooth para conectar las Ray-Ban Meta."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "experiments": {

@@ -14,8 +14,8 @@ import {
   type RegistrationState,
 } from '@chrisgocode/expo-meta-wearables-dat';
 
+import { ElevenLabsVoiceGuideAdapter } from '@/capture/adapters/phone/ElevenLabsVoiceGuideAdapter';
 import { PhoneCaptureAdapter } from '@/capture/adapters/phone/PhoneCaptureAdapter';
-import { PhoneVoiceGuideAdapter } from '@/capture/adapters/phone/PhoneVoiceGuideAdapter';
 import { bindMetaDeepLinks } from '@/capture/adapters/rayban/bindMetaDeepLinks';
 import { RaybanCaptureAdapter } from '@/capture/adapters/rayban/RaybanCaptureAdapter';
 import { RaybanInputBridge } from '@/capture/adapters/rayban/RaybanInputBridge';
@@ -65,7 +65,7 @@ function isAlreadyRegisteredError(error: unknown) {
 
 export function CaptureProvider({ children }: { children: ReactNode }) {
   const [phone] = useState(() => new PhoneCaptureAdapter());
-  const [voiceGuide] = useState(() => new PhoneVoiceGuideAdapter());
+  const [voiceGuide] = useState(() => new ElevenLabsVoiceGuideAdapter());
   const [stepCapture] = useState(() => new StepCaptureRegistry());
   const [inputBridge] = useState(() => new RaybanInputBridge(stepCapture));
   const [rayban] = useState(() => new RaybanCaptureAdapter(inputBridge));

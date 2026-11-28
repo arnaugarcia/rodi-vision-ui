@@ -1,6 +1,7 @@
 /**
- * Guía hablada del informe. El audio se sintetiza en el teléfono;
- * iOS puede enrutarlo a las Ray-Ban por Bluetooth A2DP.
+ * Guía hablada del informe (ElevenLabs Alma o fallback expo-speech).
+ * El audio se reproduce en el teléfono; iOS lo enruta a las Ray-Ban por A2DP
+ * cuando están emparejadas como dispositivo de audio Bluetooth.
  */
 export interface VoiceGuidePort {
   speak(text: string): Promise<void>;

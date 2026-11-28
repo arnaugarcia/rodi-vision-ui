@@ -6,6 +6,7 @@
     "@chrisgocode/expo-meta-wearables-dat": "^2.2.0",
     "@expo-google-fonts/fira-sans-condensed": "^0.4.1",
     "expo": "~58.1.0",
+    "expo-audio": "~58.0.12",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
