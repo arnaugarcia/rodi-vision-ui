@@ -1,0 +1,81 @@
+{
+  "expo": {
+    "name": "Rodi Vision",
+    "slug": "rodi-vision",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "rodivision",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#63666A",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "es.rodi.vision",
+      "appleTeamId": "H9H3D7C73M",
+      "deploymentTarget": "17.2",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "es.rodi.vision",
+      "adaptiveIcon": {
+        "backgroundColor": "#63666A",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withFixReactCodegenSources.js",
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#63666A",
+          "imageWidth": 288
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Rodi Vision usa la cámara para la matrícula y el vídeo 360 de daños.",
+          "microphonePermission": "Rodi Vision graba audio con el vídeo 360 de daños.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      "expo-status-bar",
+      "expo-image",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/fira-sans-condensed/900Black/FiraSansCondensed_900Black.ttf",
+            "./node_modules/@expo-google-fonts/fira-sans-condensed/700Bold/FiraSansCondensed_700Bold.ttf"
+          ]
+        }
+      ],
+      "expo-video",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Rodi Vision usa el movimiento del teléfono para medir la vuelta 360 alrededor del vehículo."
+        }
+      ],
+      [
+        "@chrisgocode/expo-meta-wearables-dat",
+        {
+          "urlScheme": "rodivision",
+          "bluetoothUsageDescription": "Rodi Vision usa Bluetooth para conectar las Ray-Ban Meta."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
