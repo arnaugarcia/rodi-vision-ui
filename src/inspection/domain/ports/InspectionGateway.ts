@@ -27,14 +27,13 @@ export interface InspectionGateway {
   listTyres(vehicleId: VehicleId): Promise<TyreAnalysisResult[]>;
 
   /**
-   * Sube el vídeo 360. Con `generateReport: false` solo analiza (Whisper/findings);
-   * el PDF se pide luego con `generateWalkaroundReport`.
+   * Sube el vídeo 360: siempre analiza solo (Whisper/findings).
+   * El PDF se pide luego con `generateWalkaroundReport` cuando `canGenerateReport`.
    */
   submitWalkaroundVideo(input: {
     vehicleId: VehicleId;
     video: MediaFile;
     emailTo?: string;
-    generateReport?: boolean;
   }): Promise<ReportAccepted>;
 
   /** Genera PDF + email cuando `canGenerateReport` es true. */

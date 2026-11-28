@@ -2,12 +2,13 @@ import { EMWDATStreamView } from '@chrisgocode/expo-meta-wearables-dat';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { promptDanos } from '@/capture/application/stepPrompts';
 import { useCapture } from '@/capture/composition/CaptureProvider';
+import { useDanosRecording } from '@/capture/composition/useDanosRecording';
 import { useStepCapture } from '@/capture/composition/useStepCapture';
 import { useStepVoiceGuide } from '@/capture/composition/useStepVoiceGuide';
 import { CaptureError } from '@/capture/domain/types';
@@ -36,31 +37,25 @@ export default function DanosScreen() {
   const cameraRef = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [torch, setTorch] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [pendingUri, setPendingUri] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [streamReady, setStreamReady] = useState(false);
-  const recordingRef = useRef(false);
-  const startingRef = useRef(false);
-  const stopAfterStartRef = useRef(false);
-  const pendingRef = useRef<string | null>(null);
+  const [streamError, setStreamError] = useState<string | null>(null);
   const readyRef = useRef(false);
-  const stoppingRef = useRef(false);
   const orbitCompleteHapticRef = useRef(false);
-  const maxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const orbit = useOrbitYaw(recording && !usingRayban);
+
+  const recording = useDanosRecording(capturePort, {
+    maxDurationSec: MAX_SECONDS,
+    canStart: () => (usingRayban ? true : Boolean(cameraRef.current && readyRef.current)),
+  });
+
+  const orbit = useOrbitYaw(recording.recording && !recording.starting && !usingRayban);
 
   useEffect(() => {
-    pendingRef.current = pendingUri;
     readyRef.current = usingRayban ? true : ready;
-  }, [pendingUri, ready, usingRayban]);
+  }, [ready, usingRayban]);
 
   // Precalentar stream al entrar: preview visible antes de grabar.
   useEffect(() => {
-    if (!usingRayban || !focused || pendingUri) {
+    if (!usingRayban || !focused || recording.pendingUri) {
       return;
     }
     let cancelled = false;
@@ -70,12 +65,12 @@ export default function DanosScreen() {
         await rayban.prepareStream();
         if (!cancelled) {
           setStreamReady(true);
-          setError(null);
+          setStreamError(null);
         }
       } catch (cause) {
         if (!cancelled) {
           setStreamReady(false);
-          setError(
+          setStreamError(
             cause instanceof CaptureError
               ? cause.message
               : 'No se pudo abrir el stream de las gafas.',
@@ -86,7 +81,7 @@ export default function DanosScreen() {
     return () => {
       cancelled = true;
     };
-  }, [usingRayban, focused, pendingUri, rayban]);
+  }, [usingRayban, focused, recording.pendingUri, rayban]);
 
   useEffect(() => {
     return () => {
@@ -128,18 +123,7 @@ export default function DanosScreen() {
   }, [phone, usingRayban, ready]);
 
   useEffect(() => {
-    return () => {
-      if (maxTimerRef.current) {
-        clearTimeout(maxTimerRef.current);
-      }
-      if (elapsedTimerRef.current) {
-        clearInterval(elapsedTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!recording) {
+    if (!recording.recording) {
       orbitCompleteHapticRef.current = false;
       return;
     }
@@ -147,158 +131,43 @@ export default function DanosScreen() {
       orbitCompleteHapticRef.current = true;
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-  }, [orbit.complete, recording]);
-
-  const clearTimers = () => {
-    if (maxTimerRef.current) {
-      clearTimeout(maxTimerRef.current);
-      maxTimerRef.current = null;
-    }
-    if (elapsedTimerRef.current) {
-      clearInterval(elapsedTimerRef.current);
-      elapsedTimerRef.current = null;
-    }
-  };
-
-  const finishRecording = useCallback(async () => {
-    if (stoppingRef.current) {
-      return;
-    }
-    // Si aún está armando el stream, pedir parada al terminar el start.
-    if (startingRef.current) {
-      stopAfterStartRef.current = true;
-      return;
-    }
-    if (!recordingRef.current) {
-      return;
-    }
-    stoppingRef.current = true;
-    clearTimers();
-    try {
-      const media = await capturePort.stopVideo();
-      setPendingUri(media.uri);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (cause) {
-      const message =
-        cause instanceof CaptureError
-          ? cause.message
-          : 'No se ha podido grabar el vídeo. Inténtalo de nuevo.';
-      setError(message);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally {
-      recordingRef.current = false;
-      stoppingRef.current = false;
-      setRecording(false);
-      setStarting(false);
-    }
-  }, [capturePort]);
-
-  const startRecording = useCallback(async () => {
-    if (
-      recordingRef.current ||
-      startingRef.current ||
-      pendingRef.current ||
-      stoppingRef.current
-    ) {
-      return;
-    }
-    if (!usingRayban && (!cameraRef.current || !readyRef.current)) {
-      return;
-    }
-
-    setError(null);
-    setElapsed(0);
-    setStarting(true);
-    setRecording(true);
-    startingRef.current = true;
-    stopAfterStartRef.current = false;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    try {
-      // No llamar ensureReady() (modo foto): startVideo abre stream.
-      await capturePort.startVideo({ maxDurationSec: MAX_SECONDS });
-      recordingRef.current = true;
-      startingRef.current = false;
-      setStarting(false);
-
-      if (stopAfterStartRef.current) {
-        stopAfterStartRef.current = false;
-        await finishRecording();
-        return;
-      }
-
-      const startedAt = Date.now();
-      elapsedTimerRef.current = setInterval(() => {
-        setElapsed(Math.floor((Date.now() - startedAt) / 1000));
-      }, 250);
-
-      maxTimerRef.current = setTimeout(() => {
-        void finishRecording();
-      }, MAX_SECONDS * 1000);
-    } catch (cause) {
-      clearTimers();
-      recordingRef.current = false;
-      startingRef.current = false;
-      stopAfterStartRef.current = false;
-      setRecording(false);
-      setStarting(false);
-      const message =
-        cause instanceof CaptureError
-          ? cause.message
-          : 'No se ha podido iniciar el vídeo. Inténtalo de nuevo.';
-      setError(message);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    }
-  }, [capturePort, finishRecording, usingRayban]);
-
-  const stopRecording = useCallback(() => {
-    void finishRecording();
-  }, [finishRecording]);
+  }, [orbit.complete, recording.recording]);
 
   useStepCapture({
     stepId: 'danos',
     enabled:
-      !pendingUri &&
+      !recording.pendingUri &&
       (usingRayban || Boolean(permission?.granted && micPermission?.granted)),
     onShortPress: () => {
-      if (recordingRef.current || startingRef.current) {
-        stopRecording();
-      } else {
-        void startRecording();
-      }
+      recording.toggle();
     },
     onHold: () => {
-      if (!recordingRef.current && !startingRef.current) {
-        void startRecording();
+      if (!recording.busy) {
+        recording.toggle();
       }
     },
     onDoublePress: () => {
-      stopRecording();
+      recording.requestStop();
     },
   });
 
   useStepVoiceGuide({
     promptKey: 'danos',
     text: promptDanos(),
-    enabled: !pendingUri && !recording && !starting,
+    enabled: !recording.pendingUri && !recording.busy,
   });
 
   const savePending = async () => {
-    if (!pendingUri) {
+    if (!recording.pendingUri) {
       return;
     }
-    const uri = pendingUri;
+    const uri = recording.pendingUri;
     setDamageVideoUri(uri);
-    setPendingUri(null);
+    recording.discardReview();
     // Subida en segundo plano: no bloquea flancos ni el resto del flujo.
     startWalkaroundUpload(uri);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.push('/informe/flancos');
-  };
-
-  const discardPending = () => {
-    setPendingUri(null);
-    setElapsed(0);
   };
 
   if (!usingRayban) {
@@ -347,17 +216,24 @@ export default function DanosScreen() {
     }
   }
 
+  const elapsed = recording.elapsedSec;
   const progress = orbit.tracking ? orbit.progress : elapsed / ORBIT_SECONDS;
   const canContinue = Boolean(damageVideoUri);
-  const busy = recording || starting;
+  const busy = recording.busy;
   const shutterReady = usingRayban || ready;
+  const error = recording.error ?? streamError;
+
   return (
     <View style={styles.screen}>
       {usingRayban ? (
         <View style={styles.camera}>
-          <EMWDATStreamView isActive={!pendingUri} resizeMode="cover" style={styles.camera} />
+          <EMWDATStreamView
+            isActive={!recording.pendingUri}
+            resizeMode="cover"
+            style={styles.camera}
+          />
         </View>
-      ) : focused && !pendingUri ? (
+      ) : focused && !recording.pendingUri ? (
         <CameraView
           ref={cameraRef}
           facing="back"
@@ -368,7 +244,7 @@ export default function DanosScreen() {
           style={styles.camera}
           onCameraReady={() => setReady(true)}
           onRecordingProgress={({ duration }) => {
-            setElapsed(duration);
+            recording.setElapsedFromCamera(duration);
           }}
         />
       ) : (
@@ -376,11 +252,11 @@ export default function DanosScreen() {
       )}
 
       {/* Anillo solo con el teléfono: con gafas el yaw no se mide y el texto chocaba con el preview. */}
-      {!pendingUri && !usingRayban ? (
+      {!recording.pendingUri && !usingRayban ? (
         <View style={styles.guideLayer} pointerEvents="none">
           <OrbitGuide
             progress={progress}
-            recording={recording && !starting}
+            recording={recording.recording && !recording.starting}
             seconds={elapsed}
             trackingYaw={orbit.tracking}
             complete={orbit.tracking ? orbit.complete : elapsed >= ORBIT_SECONDS}
@@ -415,25 +291,29 @@ export default function DanosScreen() {
       <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={styles.sheetHead}>
           <Text style={styles.sheetTitle}>
-            {starting
+            {recording.starting
               ? 'Preparando gafas…'
-              : recording
-                ? 'Grabando recorrido'
-                : damageVideoUri
-                  ? 'Vídeo 360 guardado'
-                  : 'Listo para grabar'}
+              : recording.stopping
+                ? 'Guardando vídeo…'
+                : recording.recording
+                  ? 'Grabando recorrido'
+                  : damageVideoUri
+                    ? 'Vídeo 360 guardado'
+                    : 'Listo para grabar'}
           </Text>
           <Text style={styles.sheetMeta}>
-            {recording && !starting
+            {recording.recording && !recording.starting
               ? usingRayban
-                ? 'Cámara de las gafas · pulsa para parar'
+                ? recording.stopping
+                  ? 'Finalizando grabación…'
+                  : 'Cámara de las gafas · pulsa para parar'
                 : orbit.complete
                   ? 'Vuelta completa'
                   : orbit.tracking
                     ? 'Giro del teléfono'
                     : 'Mantén el coche centrado'
               : usingRayban
-                ? starting
+                ? recording.starting
                   ? 'Abriendo stream…'
                   : streamReady
                     ? 'Preview gafas · pulsa para grabar'
@@ -464,13 +344,9 @@ export default function DanosScreen() {
           <Pressable
             accessibilityLabel={busy ? 'Detener grabación' : 'Empezar vídeo 360'}
             accessibilityRole="button"
-            disabled={!shutterReady || Boolean(pendingUri)}
+            disabled={!shutterReady || Boolean(recording.pendingUri)}
             onPress={() => {
-              if (busy) {
-                stopRecording();
-              } else {
-                void startRecording();
-              }
+              recording.toggle();
             }}
             style={({ pressed }) => [
               styles.shutter,
@@ -496,13 +372,17 @@ export default function DanosScreen() {
         </View>
       </View>
 
-      {pendingUri ? (
+      {recording.pendingUri ? (
         <View style={styles.review}>
-          <VideoReview uri={pendingUri} />
+          <VideoReview uri={recording.pendingUri} />
           <View style={[styles.reviewBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
             <Text style={styles.reviewTitle}>¿Usar este vídeo 360?</Text>
             <View style={styles.reviewActions}>
-              <Pressable accessibilityRole="button" onPress={discardPending} style={styles.ghost}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => recording.discardReview()}
+                style={styles.ghost}
+              >
                 <Text style={styles.ghostLabel}>Repetir</Text>
               </Pressable>
               <View style={styles.reviewPrimary}>

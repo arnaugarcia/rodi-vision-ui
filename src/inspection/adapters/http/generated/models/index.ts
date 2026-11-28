@@ -115,7 +115,7 @@ export interface RegisterVehicleResponse {
     /**
      * 
      */
-    vehicle: { [key: string]: any; };
+    vehicle: VehicleDto;
 }
 /**
  * 
@@ -139,10 +139,6 @@ export interface ReportAcceptedResponse {
      * 
      */
     message: string;
-    /**
-     * 
-     */
-    generateReport: boolean;
 }
 /**
  * 
@@ -364,6 +360,171 @@ export interface ValidationError {
     ctx?: object;
 }
 /**
+ * Public vehicle payload (APIVehiculo-shaped tech data + recognition tyre stubs).
+ * 
+ * Homologated plate-API tire catalogs are never included; `tires` are our stubs.
+ * @export
+ * @interface VehicleDto
+ */
+export interface VehicleDto {
+    /**
+     * 
+     */
+    plate: string;
+    /**
+     * 
+     */
+    country?: string | null;
+    /**
+     * 
+     */
+    brand?: string | null;
+    /**
+     * 
+     */
+    model?: string | null;
+    /**
+     * 
+     */
+    modelEn?: string | null;
+    /**
+     * 
+     */
+    version?: string | null;
+    /**
+     * 
+     */
+    modelStartDate?: string | null;
+    /**
+     * 
+     */
+    modelEndDate?: string | null;
+    /**
+     * 
+     */
+    firstRegistrationDate?: string | null;
+    /**
+     * 
+     */
+    firstRegistrationDateEs?: string | null;
+    /**
+     * 
+     */
+    co2?: string | null;
+    /**
+     * 
+     */
+    fuelCode?: number | null;
+    /**
+     * 
+     */
+    fuelType?: string | null;
+    /**
+     * 
+     */
+    vehicleTypeCode?: number | null;
+    /**
+     * 
+     */
+    vehicleType?: string | null;
+    /**
+     * 
+     */
+    fiscalPower?: string | null;
+    /**
+     * 
+     */
+    bodyTypeCode?: number | null;
+    /**
+     * 
+     */
+    bodyType?: string | null;
+    /**
+     * 
+     */
+    transmissionTypeCode?: string | null;
+    /**
+     * 
+     */
+    transmissionType?: string | null;
+    /**
+     * 
+     */
+    engineCapacityLiters?: string | null;
+    /**
+     * 
+     */
+    fuelSystemCode?: string | null;
+    /**
+     * 
+     */
+    fuelSystem?: string | null;
+    /**
+     * 
+     */
+    valves?: string | null;
+    /**
+     * 
+     */
+    powerKW?: string | null;
+    /**
+     * 
+     */
+    powerHP?: string | null;
+    /**
+     * 
+     */
+    vin?: string | null;
+    /**
+     * 
+     */
+    gearboxType?: string | null;
+    /**
+     * 
+     */
+    passengerCount?: string | null;
+    /**
+     * 
+     */
+    doorCount?: string | null;
+    /**
+     * 
+     */
+    weight?: string | null;
+    /**
+     * 
+     */
+    grossVehicleWeight?: string | null;
+    /**
+     * 
+     */
+    displacementCcm?: string | null;
+    /**
+     * 
+     */
+    cylinders?: string | null;
+    /**
+     * 
+     */
+    engineCode?: string | null;
+    /**
+     * 
+     */
+    platformCodes?: string | null;
+    /**
+     * 
+     */
+    environmentLabel?: string | null;
+    /**
+     * 
+     */
+    brandLogo?: string | null;
+    /**
+     * 
+     */
+    tires?: Array<VehicleTireSlotDto>;
+}
+/**
  * 
  * @export
  * @interface VehicleRecordResponse
@@ -376,9 +537,127 @@ export interface VehicleRecordResponse {
     /**
      * 
      */
-    vehicle: { [key: string]: any; };
+    vehicle: VehicleDto;
     /**
      * 
      */
     createdAt: string;
+    /**
+     * True when at least one walk-around report exists.
+     */
+    hasReport: boolean;
+    /**
+     * True when the latest report has status=ready (PDF generated).
+     */
+    reportGenerated: boolean;
+    /**
+     * 
+     */
+    reportCount: number;
+    /**
+     * 
+     */
+    latestReport?: VehicleReportSummaryDto | null;
+}
+/**
+ * Latest inspection-report snapshot attached to a vehicle list/get row.
+ * @export
+ * @interface VehicleReportSummaryDto
+ */
+export interface VehicleReportSummaryDto {
+    /**
+     * 
+     */
+    reportId: string;
+    /**
+     * 
+     */
+    status: string;
+    /**
+     * True when the PDF pipeline finished (status=ready).
+     */
+    reportGenerated: boolean;
+    /**
+     * 
+     */
+    pdfReady: boolean;
+    /**
+     * 
+     */
+    emailSent: boolean;
+    /**
+     * 
+     */
+    canGenerateReport: boolean;
+    /**
+     * 
+     */
+    videoUploaded: boolean;
+    /**
+     * 
+     */
+    videoUrl?: string | null;
+    /**
+     * 
+     */
+    kilometers?: number | null;
+    /**
+     * 
+     */
+    findingsCount: number;
+    /**
+     * 
+     */
+    emailTo?: string | null;
+    /**
+     * 
+     */
+    error?: string | null;
+    /**
+     * 
+     */
+    createdAt: string;
+    /**
+     * 
+     */
+    updatedAt: string;
+}
+/**
+ * Recognition stub / fitted size for one wheel position.
+ * @export
+ * @interface VehicleTireSlotDto
+ */
+export interface VehicleTireSlotDto {
+    /**
+     * 
+     */
+    tyreId: string;
+    /**
+     * FRONT_LEFT | FRONT_RIGHT | REAR_LEFT | REAR_RIGHT | SPARE
+     */
+    position: string;
+    /**
+     * Size string when known, e.g. 225/45R17
+     */
+    name?: string | null;
+    /**
+     * 
+     */
+    width?: number | null;
+    /**
+     * Aspect ratio (e.g. 45 in 225/45R17)
+     */
+    height?: number | null;
+    /**
+     * Rim diameter in inches
+     */
+    diameter?: number | null;
+    /**
+     * 
+     */
+    loadIndex?: number | null;
+    /**
+     * 
+     */
+    speedIndex?: string | null;
 }

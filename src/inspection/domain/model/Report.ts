@@ -39,5 +39,4 @@ export type ReportAccepted = {
   status: string;
   emailTo: string;
   message: string;
-  generateReport: boolean;
 };

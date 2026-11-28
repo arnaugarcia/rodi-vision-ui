@@ -7,7 +7,9 @@ import {
   type TyreAnalysisDto,
   type TyrePosition as GeneratedTyrePosition,
   type TyreRecordResponse as TyreRecordResponseDto,
+  type VehicleDto,
   type VehicleRecordResponse as VehicleRecordResponseDto,
+  type VehicleTireSlotDto,
 } from '@/inspection/adapters/http/generated';
 import { type Finding, type InspectionReport, type ReportAccepted } from '@/inspection/domain/model/Report';
 import { type TyrePosition } from '@/inspection/domain/model/TireSlot';
@@ -22,49 +24,39 @@ function asPosition(value: GeneratedTyrePosition | string): TyrePosition {
   return value as TyrePosition;
 }
 
-function mapTireStubs(raw: unknown): VehicleTireStub[] {
-  if (!raw || typeof raw !== 'object') {
-    return [];
-  }
-  const tires = (raw as { tires?: unknown }).tires;
-  if (!Array.isArray(tires)) {
+function mapTireStubs(tires: VehicleTireSlotDto[] | undefined): VehicleTireStub[] {
+  if (!tires?.length) {
     return [];
   }
   return tires
     .map((item) => {
-      if (!item || typeof item !== 'object') {
+      if (!item?.tyreId || !item.position) {
         return null;
       }
-      const record = item as Record<string, unknown>;
-      const tyreId = typeof record.tyreId === 'string' ? record.tyreId : null;
-      const position = typeof record.position === 'string' ? asPosition(record.position) : null;
-      if (!tyreId || !position) {
-        return null;
-      }
-      return { tyreId, position };
+      return { tyreId: item.tyreId, position: asPosition(item.position) };
     })
     .filter((item): item is VehicleTireStub => item != null);
 }
 
-function mapVehiclePayload(id: string, vehicle: Record<string, unknown>): Vehicle {
+function mapVehiclePayload(id: string, vehicle: VehicleDto): Vehicle {
   return {
     id,
-    plate: typeof vehicle.plate === 'string' ? vehicle.plate : null,
-    brand: typeof vehicle.brand === 'string' ? vehicle.brand : null,
-    model: typeof vehicle.model === 'string' ? vehicle.model : null,
-    vin: typeof vehicle.vin === 'string' ? vehicle.vin : null,
-    country: typeof vehicle.country === 'string' ? vehicle.country : null,
-    tech: vehicle,
-    tires: mapTireStubs(vehicle),
+    plate: vehicle.plate ?? null,
+    brand: vehicle.brand ?? null,
+    model: vehicle.model ?? null,
+    vin: vehicle.vin ?? null,
+    country: vehicle.country ?? null,
+    tech: vehicle as unknown as Record<string, unknown>,
+    tires: mapTireStubs(vehicle.tires),
   };
 }
 
 export function mapRegisterVehicle(dto: RegisterVehicleResponseDto): Vehicle {
-  return mapVehiclePayload(dto.id, (dto.vehicle ?? {}) as Record<string, unknown>);
+  return mapVehiclePayload(dto.id, dto.vehicle);
 }
 
 export function mapVehicleRecord(dto: VehicleRecordResponseDto): Vehicle {
-  return mapVehiclePayload(dto.id, (dto.vehicle ?? {}) as Record<string, unknown>);
+  return mapVehiclePayload(dto.id, dto.vehicle);
 }
 
 function mapAnalysisData(dto: TyreAnalysisDto): TyreAnalysis {
@@ -124,7 +116,6 @@ export function mapReportAccepted(dto: ReportAcceptedResponseDto): ReportAccepte
     status: dto.status,
     emailTo: dto.emailTo,
     message: dto.message,
-    generateReport: Boolean(dto.generateReport),
   };
 }
 

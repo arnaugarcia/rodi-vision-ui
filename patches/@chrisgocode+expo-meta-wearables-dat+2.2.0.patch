@@ -1,8 +1,7 @@
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
-index f65916f..3a6b112 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
-@@ -52,6 +52,9 @@ declare class EMWDATNativeModule extends NativeModule<EMWDATModuleEvents> {
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/EMWDATModule.d.ts /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/EMWDATModule.d.ts
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts	2026-11-29 00:01:47
+@@ -52,6 +52,9 @@
      captureHighQualityPhoto(sessionId: string, config: PhotoConfiguration): Promise<void>;
      startCameraStream(sessionId: string): Promise<void>;
      stopCameraStream(sessionId: string): Promise<void>;
@@ -12,7 +11,7 @@ index f65916f..3a6b112 100644
      mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
      startMockDeviceTestServer(port: number): Promise<number>;
      stopMockDeviceTestServer(): Promise<void>;
-@@ -240,6 +243,12 @@ export declare function captureHighQualityPhoto(sessionId: string, config?: Phot
+@@ -240,6 +243,12 @@
  export declare function startCameraStream(sessionId: string): Promise<void>;
  /** Stop the video stream while retaining the camera and photo child. */
  export declare function stopCameraStream(sessionId: string): Promise<void>;
@@ -25,11 +24,10 @@ index f65916f..3a6b112 100644
  /** Debug-only: inject a DAT 1.0 mock service event. */
  export declare function mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
  /** Debug-only: start the SDK test server and return its bound port. */
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
-index 73f8554..af9ccb2 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
-@@ -338,6 +338,18 @@ export async function startCameraStream(sessionId) {
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/EMWDATModule.js /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/EMWDATModule.js
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js	2026-11-29 00:01:47
+@@ -338,6 +338,18 @@
  export async function stopCameraStream(sessionId) {
      return EMWDATModule.stopCameraStream(sessionId);
  }
@@ -48,10 +46,9 @@ index 73f8554..af9ccb2 100644
  /** Debug-only: inject a DAT 1.0 mock service event. */
  export async function mockDeviceSimulate(deviceId, event) {
      return EMWDATModule.mockDeviceSimulate(deviceId, event);
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
-index 8b83743..d3f88b4 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/index.d.ts /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/index.d.ts
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts	2026-11-29 00:01:47
 @@ -1,5 +1,5 @@
  export { useMetaWearables } from "./useMetaWearables";
  export { EMWDATStreamView } from "./EMWDATStreamView";
@@ -60,11 +57,10 @@ index 8b83743..d3f88b4 100644
  export * from "./EMWDAT.types";
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
-index ae79c71..d55e4ac 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
-@@ -4,7 +4,7 @@ export { useMetaWearables } from "./useMetaWearables";
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/index.js /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/index.js
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js	2026-11-29 00:01:47
+@@ -4,7 +4,7 @@
  export { EMWDATStreamView } from "./EMWDATStreamView";
  // Native module + typed wrapper functions
  // On web, resolved to EMWDATModule.web.ts via platform-specific file resolution
@@ -73,11 +69,10 @@ index ae79c71..d55e4ac 100644
  // Session-based streaming
  createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, 
  // Display
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
-index fea9e8e..0d0198e 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
-@@ -30,6 +30,7 @@ public final class CameraSessionManager {
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/ios/CameraSessionManager.swift /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/ios/CameraSessionManager.swift
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift	2026-11-29 00:01:47
+@@ -30,6 +30,7 @@
      private var captureTokens: [String: [AnyListenerToken]] = [:]
      private var photoTokens: [String: AnyListenerToken] = [:]
      private var hevcDecoders: [String: HEVCDecoder] = [:]
@@ -85,7 +80,7 @@ index fea9e8e..0d0198e 100644
  
      // MARK: - Callbacks
  
-@@ -39,6 +40,38 @@ public final class CameraSessionManager {
+@@ -39,6 +40,38 @@
  
      private init() {}
  
@@ -124,7 +119,7 @@ index fea9e8e..0d0198e 100644
      // MARK: - Configuration
  
      /// Set the event emitter for sending events to JavaScript
-@@ -128,18 +161,22 @@ public final class CameraSessionManager {
+@@ -128,18 +161,22 @@
  
          if config.audioCodec != nil {
              audioTokens[sessionId] = stream.audioFramePublisher.listen { [weak self] frame in
@@ -158,7 +153,7 @@ index fea9e8e..0d0198e 100644
              }
          }
          if startStream { stream.start() }
-@@ -260,28 +297,37 @@ public final class CameraSessionManager {
+@@ -260,28 +297,37 @@
      }
  
      private func handleVideoFrame(sessionId: String, frame: VideoFrame) {
@@ -210,7 +205,7 @@ index fea9e8e..0d0198e 100644
      }
  
      private func handleError(sessionId: String, error: StreamError) {
-@@ -340,6 +386,8 @@ public final class CameraSessionManager {
+@@ -340,6 +386,8 @@
          cameras[sessionId] = nil
          hevcDecoders[sessionId]?.invalidate()
          hevcDecoders[sessionId] = nil
@@ -219,10 +214,39 @@ index fea9e8e..0d0198e 100644
          logger.debug("Camera", "Camera destroyed", context: ["sessionId": sessionId])
      }
  
-@@ -492,3 +540,361 @@ public enum CameraSessionManagerError: LocalizedError {
+@@ -458,9 +506,23 @@
          }
-     }
- }
+         var audioCodec: MWDATCamera.AudioCodec?
+         if let audio = dict["audioCodec"] as? [String: Any] {
+-            let sampleRate = audio["sampleRate"] as? Int ?? 0
+-            guard sampleRate > 0, let rate = AudioSampleRate(rawValue: UInt(sampleRate)),
+-                  let channels = audio["numberOfChannels"] as? Int, [1, 2].contains(channels) else {
++            // JS/NSNumber → Hz. AudioSampleRate.rawValue es el índice del case (0/1/2), no 16000.
++            let sampleRateHz =
++                (audio["sampleRate"] as? NSNumber)?.intValue
++                ?? (audio["sampleRate"] as? Int)
++                ?? 0
++            let channels =
++                (audio["numberOfChannels"] as? NSNumber)?.intValue
++                ?? (audio["numberOfChannels"] as? Int)
++                ?? 0
++            let rate: AudioSampleRate?
++            switch sampleRateHz {
++            case 16000: rate = .rate16000
++            case 44100: rate = .rate44100
++            case 48000: rate = .rate48000
++            default: rate = nil
++            }
++            guard let rate, [1, 2].contains(channels) else {
+                 throw NSError(domain: "EMWDAT", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid audio codec configuration"])
+             }
+             audioCodec = .pcm(sampleRate: rate, numberOfChannels: UInt32(channels))
+@@ -490,5 +552,381 @@
+         case .notConfigured:
+             return "Wearables SDK has not been configured"
+         }
++    }
++}
 +
 +/// Graba el stream DAT: vídeo HEVC passthrough + audio PCM de las gafas → AAC.
 +/// Arranca en el primer keyframe IDR (como CameraAccess de Meta).
@@ -238,8 +262,8 @@ index fea9e8e..0d0198e 100644
 +    private var framesWritten: Int = 0
 +    private var audioSamplesWritten: Int = 0
 +    private let fallbackFrameRate: Int32 = 24
++    /// PCM 16 kHz mono (DAT stream / Whisper). LinearPCM en el .mov evita fallos AAC→writer.
 +    private let audioSampleRate = 16_000.0
-+    private let audioBitRate = 64_000
 +
 +    var isArmed: Bool {
 +        lock.lock(); defer { lock.unlock() }
@@ -320,6 +344,10 @@ index fea9e8e..0d0198e 100644
 +        defer { lock.unlock() }
 +
 +        guard let writer, let audioInput, writer.status == .writing, audioInput.isReadyForMoreMediaData else {
++            // Si el audio tumba el writer, desactivar pista y seguir con vídeo.
++            if let writer, writer.status == .failed {
++                self.audioInput = nil
++            }
 +            return
 +        }
 +        guard let timelineStart = streamStartTimestamp, presentationTime.isValid else { return }
@@ -341,6 +369,9 @@ index fea9e8e..0d0198e 100644
 +
 +        if audioInput.append(sampleBuffer) {
 +            audioSamplesWritten += frameCount
++        } else if writer.status == .failed {
++            // No sacrificar el vídeo 360 por un glitch de audio.
++            self.audioInput = nil
 +        }
 +    }
 +
@@ -420,10 +451,13 @@ index fea9e8e..0d0198e 100644
 +            writer.add(video)
 +
 +            let audioSettings: [String: Any] = [
-+                AVFormatIDKey: kAudioFormatMPEG4AAC,
-+                AVNumberOfChannelsKey: 1,
++                AVFormatIDKey: kAudioFormatLinearPCM,
 +                AVSampleRateKey: audioSampleRate,
-+                AVEncoderBitRateKey: audioBitRate,
++                AVNumberOfChannelsKey: 1,
++                AVLinearPCMBitDepthKey: 16,
++                AVLinearPCMIsFloatKey: false,
++                AVLinearPCMIsBigEndianKey: false,
++                AVLinearPCMIsNonInterleaved: false,
 +            ]
 +            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
 +            audio.expectsMediaDataInRealTime = true
@@ -468,15 +502,22 @@ index fea9e8e..0d0198e 100644
 +        sampleRate: Double,
 +        presentationTime: CMTime
 +    ) -> CMSampleBuffer? {
++        // Float32 DAT → Int16 para el track LinearPCM del .mov.
++        var int16 = [Int16](repeating: 0, count: samples.count)
++        for i in 0..<samples.count {
++            let clipped = max(-1.0, min(1.0, samples[i]))
++            int16[i] = Int16(clipped * Float(Int16.max))
++        }
++
 +        var asbd = AudioStreamBasicDescription(
 +            mSampleRate: sampleRate,
 +            mFormatID: kAudioFormatLinearPCM,
-+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagsNativeEndian,
-+            mBytesPerPacket: 4,
++            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
++            mBytesPerPacket: 2,
 +            mFramesPerPacket: 1,
-+            mBytesPerFrame: 4,
++            mBytesPerFrame: 2,
 +            mChannelsPerFrame: 1,
-+            mBitsPerChannel: 32,
++            mBitsPerChannel: 16,
 +            mReserved: 0
 +        )
 +        var formatDescription: CMAudioFormatDescription?
@@ -493,7 +534,7 @@ index fea9e8e..0d0198e 100644
 +            return nil
 +        }
 +
-+        let dataSize = samples.count * MemoryLayout<Float>.size
++        let dataSize = int16.count * MemoryLayout<Int16>.size
 +        var blockBuffer: CMBlockBuffer?
 +        guard CMBlockBufferCreateWithMemoryBlock(
 +            allocator: kCFAllocatorDefault,
@@ -509,7 +550,7 @@ index fea9e8e..0d0198e 100644
 +            return nil
 +        }
 +
-+        let copyStatus = samples.withUnsafeBytes { raw -> OSStatus in
++        let copyStatus = int16.withUnsafeBytes { raw -> OSStatus in
 +            guard let base = raw.baseAddress else { return -1 }
 +            return CMBlockBufferReplaceDataBytes(
 +                with: base,
@@ -520,8 +561,9 @@ index fea9e8e..0d0198e 100644
 +        }
 +        guard copyStatus == noErr else { return nil }
 +
++        let timescale = CMTimeScale(max(1, Int32(sampleRate.rounded())))
 +        var timing = CMSampleTimingInfo(
-+            duration: CMTime(value: CMTimeValue(samples.count), timescale: CMTimeScale(sampleRate)),
++            duration: CMTime(value: CMTimeValue(int16.count), timescale: timescale),
 +            presentationTimeStamp: presentationTime,
 +            decodeTimeStamp: .invalid
 +        )
@@ -533,7 +575,7 @@ index fea9e8e..0d0198e 100644
 +            makeDataReadyCallback: nil,
 +            refcon: nil,
 +            formatDescription: formatDescription,
-+            sampleCount: samples.count,
++            sampleCount: int16.count,
 +            sampleTimingEntryCount: 1,
 +            sampleTimingArray: &timing,
 +            sampleSizeEntryCount: 0,
@@ -579,13 +621,12 @@ index fea9e8e..0d0198e 100644
 +        lock()
 +        defer { unlock() }
 +        return body()
-+    }
-+}
-diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
-index 63a17a5..0e6be4d 100644
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
-@@ -624,6 +624,35 @@ public class EMWDATModule: Module {
+     }
+ }
+diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/ios/EMWDATModule.swift /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/ios/EMWDATModule.swift
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift	1985-10-26 09:15:00
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift	2026-11-29 00:01:47
+@@ -624,6 +624,35 @@
          AsyncFunction("stopCameraStream") { (id: String) in
              try await MainActor.run { try CameraSessionManager.shared.stopCameraStream(id) }
          }

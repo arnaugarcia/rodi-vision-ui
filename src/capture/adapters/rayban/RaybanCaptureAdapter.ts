@@ -44,9 +44,14 @@ function log(...args: unknown[]) {
  * Adaptador: Ray-Ban Meta vía Wearables Device Access Toolkit (DAT 1.0).
  * Foto HQ + vídeo 360 (mux nativo del stream en el iPhone).
  */
+/** HEVC GOP en gafas ~1–2 s: parar antes deja el .mov sin keyframes suficientes. */
+const MIN_STREAM_RECORDING_MS = 2_800;
+
 export class RaybanCaptureAdapter implements CapturePort {
   readonly source = 'rayban' as const;
   private recordingSessionId: string | null = null;
+  private recordingStartedAtMs = 0;
+  private stopping = false;
 
   constructor(private readonly inputBridge: RaybanInputBridge) {}
 
@@ -244,7 +249,7 @@ export class RaybanCaptureAdapter implements CapturePort {
   }
 
   async startVideo(options?: { maxDurationSec?: number }): Promise<void> {
-    if (this.recordingSessionId) {
+    if (this.recordingSessionId || this.stopping) {
       return;
     }
     // No pasar por ensureReady()/foto: el 360 necesita stream, no Photo.
@@ -263,6 +268,7 @@ export class RaybanCaptureAdapter implements CapturePort {
       const path = await startStreamRecording(sessionId);
       log('stream recording started', path, 'max', options?.maxDurationSec);
       this.recordingSessionId = sessionId;
+      this.recordingStartedAtMs = Date.now();
     } catch (error) {
       throw new CaptureError(
         error instanceof Error ? error.message : 'No se pudo iniciar la grabación con gafas.',
@@ -279,10 +285,23 @@ export class RaybanCaptureAdapter implements CapturePort {
         'NOT_READY',
       );
     }
-    this.recordingSessionId = null;
+    if (this.stopping) {
+      throw new CaptureError('Ya se está parando la grabación.', 'NOT_READY');
+    }
+    this.stopping = true;
+
+    const elapsed = Date.now() - this.recordingStartedAtMs;
+    if (elapsed < MIN_STREAM_RECORDING_MS) {
+      const waitMs = MIN_STREAM_RECORDING_MS - elapsed;
+      log('stop deferred', waitMs, 'ms (min keyframes)');
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+
     try {
       const path = await stopStreamRecording(sessionId);
       log('stream recording stopped', path);
+      this.recordingSessionId = null;
+      this.recordingStartedAtMs = 0;
       // Mantener stream abierto para poder repetir sin rearmar Photo↔Stream.
       return { uri: toFileUri(path), kind: 'video', source: this.source };
     } catch (error) {
@@ -291,10 +310,14 @@ export class RaybanCaptureAdapter implements CapturePort {
       } catch {
         // ignore
       }
+      this.recordingSessionId = null;
+      this.recordingStartedAtMs = 0;
       throw new CaptureError(
         error instanceof Error ? error.message : 'No se pudo finalizar el vídeo de las gafas.',
         'CAPTURE_FAILED',
       );
+    } finally {
+      this.stopping = false;
     }
   }
 
