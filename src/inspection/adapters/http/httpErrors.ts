@@ -12,6 +12,9 @@ function localizeDetail(detail: string): string {
   if (lower.includes('failed to parse') && lower.includes('form')) {
     return 'El servidor no ha podido leer el fichero subido. Vuelve a capturar e inténtalo de nuevo.';
   }
+  if (lower.includes('not a valid image') || lower.includes('invalid image')) {
+    return 'La foto no es un JPEG válido (p. ej. HEIC de las gafas). Vuelve a capturar e inténtalo de nuevo.';
+  }
   return detail;
 }
 

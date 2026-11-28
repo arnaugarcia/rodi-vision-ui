@@ -19,7 +19,10 @@ import {
   type DeviceSessionState,
   type InputEvent,
   type PermissionStatus,
+  type StreamState,
 } from '@chrisgocode/expo-meta-wearables-dat';
+
+const STREAM_READY_TIMEOUT_MS = 20_000;
 
 import { ensureRaybanSdk } from '@/capture/adapters/rayban/ensureRaybanSdk';
 import { type CaptureGesture } from '@/capture/domain/CaptureGesture';
@@ -123,6 +126,13 @@ export class RaybanSessionActor {
   private orphanSessionId: string | null = null;
   private photoReady = false;
   private photoRestarting = false;
+  /**
+   * Mientras strip/addCamera (photo↔stream), stopPhoto dispara `stopped` y
+   * el recreate automático pisaba el HEVC → preview vacío / "Recording too short".
+   */
+  private suppressPhotoRecreate = false;
+  /** Invalida attachCamera* en vuelo al cambiar de modo. */
+  private cameraEpoch = 0;
   /** `photo` = flancos/matrícula; `stream` = vídeo 360 daños. */
   private cameraMode: 'photo' | 'stream' = 'photo';
   private streamReady = false;
@@ -530,67 +540,104 @@ export class RaybanSessionActor {
    * Hay que removeCamera + addCamera fresca (no solo restart Photo).
    */
   private async attachCameraAndPhoto(sessionId: string) {
+    const epoch = ++this.cameraEpoch;
+    this.cameraMode = 'photo';
+    this.suppressPhotoRecreate = true;
     let lastError: string | null = null;
-    for (let attempt = 1; attempt <= MAX_CAMERA_ATTEMPTS; attempt += 1) {
-      if (!this.wantActive) {
-        throw new Error('aborted');
+    try {
+      for (let attempt = 1; attempt <= MAX_CAMERA_ATTEMPTS; attempt += 1) {
+        if (!this.wantActive || epoch !== this.cameraEpoch) {
+          throw new Error('aborted');
+        }
+        log('camera+photo attempt', attempt);
+        try {
+          await this.stripCamera(sessionId);
+          // Solo Photo-only. Sin resolution/frameRate (son de Stream).
+          await addCameraToSession(sessionId, { startStream: false });
+          log('camera added (photo-only)');
+          // Dejar que el nativo asiente la capability antes de photo.start().
+          await delay(200);
+          if (epoch !== this.cameraEpoch) {
+            throw new Error('aborted');
+          }
+          await this.startPhotoChild(sessionId);
+          this.streamReady = false;
+          return;
+        } catch (error) {
+          lastError = errorMessage(error);
+          if (lastError === 'aborted' || epoch !== this.cameraEpoch) {
+            throw error instanceof Error ? error : new Error(lastError);
+          }
+          log('camera+photo attempt failed', attempt, lastError);
+          await this.stripCamera(sessionId);
+          await delay(400);
+        }
       }
-      log('camera+photo attempt', attempt);
-      try {
-        await this.stripCamera(sessionId);
-        // Solo Photo-only. Sin resolution/frameRate (son de Stream).
-        await addCameraToSession(sessionId, { startStream: false });
-        log('camera added (photo-only)');
-        // Dejar que el nativo asiente la capability antes de photo.start().
-        await delay(200);
-        await this.startPhotoChild(sessionId);
-        this.cameraMode = 'photo';
-        this.streamReady = false;
-        return;
-      } catch (error) {
-        lastError = errorMessage(error);
-        log('camera+photo attempt failed', attempt, lastError);
-        await this.stripCamera(sessionId);
-        await delay(400);
+      throw new Error(lastError || 'Photo setup failed');
+    } finally {
+      if (epoch === this.cameraEpoch) {
+        this.suppressPhotoRecreate = false;
       }
     }
-    throw new Error(lastError || 'Photo setup failed');
   }
 
   private async attachCameraStream(sessionId: string) {
+    const epoch = ++this.cameraEpoch;
+    // Antes de strip: stopPhoto dispara `stopped` y el recreate no debe pelear.
+    this.cameraMode = 'stream';
+    this.photoReady = false;
+    this.suppressPhotoRecreate = true;
+    log('stream switch armed', 'epoch=', epoch);
     let lastError: string | null = null;
-    for (let attempt = 1; attempt <= MAX_CAMERA_ATTEMPTS; attempt += 1) {
-      if (!this.wantActive) {
-        throw new Error('aborted');
-      }
-      log('camera+stream attempt', attempt);
-      try {
-        await this.stripCamera(sessionId);
-        await addCameraToSession(sessionId, {
-          startStream: true,
-          resolution: 'medium',
-          frameRate: 15,
-          videoCodec: 'raw',
-        });
-        log('camera added (stream)');
-        await delay(300);
-        try {
-          await startCameraStream(sessionId);
-        } catch {
-          // startStream:true ya lo arrancó
+    try {
+      for (let attempt = 1; attempt <= MAX_CAMERA_ATTEMPTS; attempt += 1) {
+        if (!this.wantActive || epoch !== this.cameraEpoch) {
+          throw new Error('aborted');
         }
-        this.cameraMode = 'stream';
-        this.streamReady = true;
-        this.photoReady = false;
-        return;
-      } catch (error) {
-        lastError = errorMessage(error);
-        log('camera+stream attempt failed', attempt, lastError);
-        await this.stripCamera(sessionId);
-        await delay(400);
+        log('camera+stream attempt', attempt);
+        try {
+          await this.stripCamera(sessionId);
+          // Igual que CameraAccess (Meta): hvc1 + low + 24 fps → passthrough HEVC a fichero.
+          const streaming = waitForStreamReady(sessionId, STREAM_READY_TIMEOUT_MS);
+          await addCameraToSession(sessionId, {
+            startStream: true,
+            resolution: 'low',
+            frameRate: 24,
+            videoCodec: 'hvc1',
+          });
+          log('camera added (stream hvc1 low/24)');
+          try {
+            await startCameraStream(sessionId);
+          } catch {
+            // startStream:true ya lo arrancó
+          }
+          await streaming;
+          if (epoch !== this.cameraEpoch) {
+            throw new Error('aborted');
+          }
+          this.streamReady = true;
+          this.photoReady = false;
+          log('stream ready');
+          return;
+        } catch (error) {
+          lastError = errorMessage(error);
+          if (lastError === 'aborted' || epoch !== this.cameraEpoch) {
+            throw error instanceof Error ? error : new Error(lastError);
+          }
+          log('camera+stream attempt failed', attempt, lastError);
+          await this.stripCamera(sessionId);
+          await delay(400);
+        }
+      }
+      throw new Error(
+        lastError ||
+          'No se pudo abrir el stream de las gafas. Abre las patillas y asegúrate de que Meta AI está activa.',
+      );
+    } finally {
+      if (epoch === this.cameraEpoch) {
+        this.suppressPhotoRecreate = false;
       }
     }
-    throw new Error(lastError || 'Stream setup failed');
   }
 
   private async stripCamera(sessionId: string) {
@@ -645,13 +692,17 @@ export class RaybanSessionActor {
           this.phase === 'ready' &&
           this.wantActive &&
           this.cameraMode === 'photo' &&
+          !this.suppressPhotoRecreate &&
           !this.photoRestarting
         ) {
           this.photoRestarting = true;
           log('photo stopped while ready — recreating camera');
           void this.attachCameraAndPhoto(sessionId)
             .catch((error) => {
-              log('photo recreate failed', errorMessage(error));
+              const msg = errorMessage(error);
+              if (msg !== 'aborted') {
+                log('photo recreate failed', msg);
+              }
             })
             .finally(() => {
               this.photoRestarting = false;
@@ -831,6 +882,85 @@ function waitForSessionStarted(sessionId: string, timeoutMs: number): Promise<vo
       // startSession() a veces resuelve sin evento: no fallar duro, seguir.
       log('session started wait timeout — continuing');
       finish(() => resolve());
+    }, timeoutMs);
+  });
+}
+
+function waitForStreamReady(sessionId: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const subs: { remove: () => void }[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (action: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+      for (const sub of subs) {
+        sub.remove();
+      }
+      action();
+    };
+
+    const stateSub = addListener(
+      'onStreamStateChange',
+      (payload: { sessionId: string; state: StreamState }) => {
+        if (payload.sessionId !== sessionId) {
+          return;
+        }
+        log('stream state', payload.state);
+        if (payload.state === 'streaming' || payload.state === 'started') {
+          finish(() => resolve());
+        }
+      },
+    );
+    if (stateSub) {
+      subs.push(stateSub);
+    }
+
+    const frameSub = addListener('onVideoFrame', () => {
+      // Cualquier frame confirma que el stream está vivo.
+      finish(() => resolve());
+    });
+    if (frameSub) {
+      subs.push(frameSub);
+    }
+
+    const errorSub = addListener(
+      'onStreamError',
+      (payload: { type?: string; sessionId?: string }) => {
+        if (payload.sessionId && payload.sessionId !== sessionId) {
+          return;
+        }
+        const type = payload.type ?? 'streamError';
+        log('stream error', type);
+        if (type === 'hingesClosed') {
+          finish(() =>
+            reject(new Error('Las patillas de las gafas están cerradas. Ábrelas e inténtalo de nuevo.')),
+          );
+          return;
+        }
+        if (type === 'deviceNotConnected' || type === 'permissionDenied') {
+          finish(() => reject(new Error(`Stream de gafas no disponible (${type}).`)));
+        }
+      },
+    );
+    if (errorSub) {
+      subs.push(errorSub);
+    }
+
+    timer = setTimeout(() => {
+      finish(() =>
+        reject(
+          new Error(
+            'El stream de las gafas no arrancó a tiempo. Abre las patillas y mira al coche.',
+          ),
+        ),
+      );
     }, timeoutMs);
   });
 }

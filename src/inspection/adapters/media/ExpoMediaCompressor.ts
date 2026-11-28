@@ -18,20 +18,22 @@ function fileSizeBytes(uri: string): number {
 export class ExpoMediaCompressor implements MediaCompressorPort {
   async compressImage(uri: string): Promise<string> {
     const source = normalizeFileUri(uri);
-    const initial = fileSizeBytes(source);
+    // Ray-Ban HQ puede ser HEIC con nombre `.jpg`. La API exige JPEG real.
+    const jpegSource = await ensureJpeg(source);
+    const initial = fileSizeBytes(jpegSource);
     if (initial > 0 && initial <= MAX_UPLOAD_BYTES) {
-      return source;
+      return jpegSource;
     }
 
     const widths = [960, 720, 640, 480, 360, 240, 180, 120];
     const qualities = [0.55, 0.4, 0.28, 0.18, 0.12, 0.08, 0.05];
 
-    let bestUri = source;
+    let bestUri = jpegSource;
     let bestSize = initial > 0 ? initial : Number.POSITIVE_INFINITY;
 
     for (const width of widths) {
       for (const quality of qualities) {
-        const context = ImageManipulator.manipulate(source, { maxWidth: width });
+        const context = ImageManipulator.manipulate(jpegSource, { maxWidth: width });
         context.resize({ width });
         const rendered = await context.renderAsync();
         const saved = await rendered.saveAsync({
@@ -157,4 +159,30 @@ function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
   return `${Math.ceil(bytes / 1024)} KB`;
+}
+
+async function isJpegFile(uri: string): Promise<boolean> {
+  try {
+    const bytes = await new File(normalizeFileUri(uri)).bytes();
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  } catch {
+    return false;
+  }
+}
+
+/** Re-encode a JPEG real (las gafas Meta a menudo entregan HEIC con extensión `.jpg`). */
+async function ensureJpeg(uri: string): Promise<string> {
+  if (await isJpegFile(uri)) {
+    return uri;
+  }
+  if (__DEV__) {
+    console.warn('[MediaCompress] re-encode non-JPEG → JPEG', uri);
+  }
+  const context = ImageManipulator.manipulate(uri, { maxWidth: 2048 });
+  const rendered = await context.renderAsync();
+  const saved = await rendered.saveAsync({
+    compress: 0.92,
+    format: SaveFormat.JPEG,
+  });
+  return normalizeFileUri(saved.uri);
 }

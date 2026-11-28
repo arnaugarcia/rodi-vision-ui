@@ -9,6 +9,8 @@ type Props = {
   /** When true, degrees come from device yaw; otherwise time estimate */
   trackingYaw: boolean;
   complete: boolean;
+  /** Sustituye el texto bajo el anillo (p. ej. instrucciones gafas). */
+  hint?: string;
 };
 
 function formatTime(totalSeconds: number) {
@@ -18,9 +20,23 @@ function formatTime(totalSeconds: number) {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function OrbitGuide({ progress, recording, seconds, trackingYaw, complete }: Props) {
+export function OrbitGuide({
+  progress,
+  recording,
+  seconds,
+  trackingYaw,
+  complete,
+  hint,
+}: Props) {
   const clamped = Math.min(1, Math.max(0, progress));
   const degrees = Math.round(clamped * 360);
+  const defaultHint = !recording
+    ? 'Graba un vídeo dando una vuelta completa al coche'
+    : complete
+      ? 'Vuelta completa · puedes detener la grabación'
+      : trackingYaw
+        ? 'Sigue rodeando el vehículo: el anillo mide tu giro'
+        : 'Sigue rodeando el vehículo hasta completar el círculo';
 
   return (
     <View pointerEvents="none" style={styles.root}>
@@ -38,15 +54,7 @@ export function OrbitGuide({ progress, recording, seconds, trackingYaw, complete
           <Text style={styles.timer}>{formatTime(seconds)}</Text>
         </View>
       </View>
-      <Text style={styles.hint}>
-        {!recording
-          ? 'Graba un vídeo dando una vuelta completa al coche'
-          : complete
-            ? 'Vuelta completa · puedes detener la grabación'
-            : trackingYaw
-              ? 'Sigue rodeando el vehículo: el anillo mide tu giro'
-              : 'Sigue rodeando el vehículo hasta completar el círculo'}
-      </Text>
+      <Text style={styles.hint}>{hint ?? defaultHint}</Text>
     </View>
   );
 }

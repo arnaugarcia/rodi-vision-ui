@@ -213,11 +213,42 @@ export class RaybanCaptureAdapter implements CapturePort {
     return { uri, kind: 'photo', source: this.source };
   }
 
+  /** Abre el stream (preview) sin empezar a muxear aún. */
+  async prepareStream(): Promise<void> {
+    await ensureRaybanSdk();
+    try {
+      const sessionId = await this.inputBridge.ensureStreamSession();
+      log('prepareStream ready', sessionId);
+    } catch (error) {
+      throw new CaptureError(
+        error instanceof Error ? error.message : 'No se pudo abrir el stream de las gafas.',
+        'NOT_AVAILABLE',
+      );
+    }
+  }
+
+  async endStream(): Promise<void> {
+    if (this.recordingSessionId) {
+      try {
+        await cancelStreamRecording(this.recordingSessionId);
+      } catch {
+        // ignore
+      }
+      this.recordingSessionId = null;
+    }
+    try {
+      await this.inputBridge.restorePhotoMode();
+    } catch (error) {
+      log('endStream restore photo failed', error);
+    }
+  }
+
   async startVideo(options?: { maxDurationSec?: number }): Promise<void> {
     if (this.recordingSessionId) {
       return;
     }
-    await this.ensureReady();
+    // No pasar por ensureReady()/foto: el 360 necesita stream, no Photo.
+    await ensureRaybanSdk();
     let sessionId: string;
     try {
       sessionId = await this.inputBridge.ensureStreamSession();
@@ -228,18 +259,11 @@ export class RaybanCaptureAdapter implements CapturePort {
       );
     }
 
-    // Dar tiempo a que lleguen frames antes de abrir el muxer.
-    await delay(500);
     try {
       const path = await startStreamRecording(sessionId);
       log('stream recording started', path, 'max', options?.maxDurationSec);
       this.recordingSessionId = sessionId;
     } catch (error) {
-      try {
-        await this.inputBridge.restorePhotoMode();
-      } catch {
-        // ignore
-      }
       throw new CaptureError(
         error instanceof Error ? error.message : 'No se pudo iniciar la grabación con gafas.',
         'CAPTURE_FAILED',
@@ -250,12 +274,16 @@ export class RaybanCaptureAdapter implements CapturePort {
   async stopVideo(): Promise<CapturedMedia> {
     const sessionId = this.recordingSessionId;
     if (!sessionId) {
-      throw new CaptureError('No hay una grabación en curso con las gafas.', 'NOT_READY');
+      throw new CaptureError(
+        'La grabación aún no había arrancado. Espera al preview y vuelve a pulsar.',
+        'NOT_READY',
+      );
     }
     this.recordingSessionId = null;
     try {
       const path = await stopStreamRecording(sessionId);
       log('stream recording stopped', path);
+      // Mantener stream abierto para poder repetir sin rearmar Photo↔Stream.
       return { uri: toFileUri(path), kind: 'video', source: this.source };
     } catch (error) {
       try {
@@ -267,12 +295,6 @@ export class RaybanCaptureAdapter implements CapturePort {
         error instanceof Error ? error.message : 'No se pudo finalizar el vídeo de las gafas.',
         'CAPTURE_FAILED',
       );
-    } finally {
-      try {
-        await this.inputBridge.restorePhotoMode();
-      } catch (error) {
-        log('restore photo mode failed', error);
-      }
     }
   }
 
@@ -286,10 +308,4 @@ export class RaybanCaptureAdapter implements CapturePort {
       this.recordingSessionId = null;
     }
   }
-}
-
-function delay(ms: number) {
-  return new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }

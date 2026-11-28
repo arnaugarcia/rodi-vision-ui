@@ -74,7 +74,7 @@ index ae79c71..d55e4ac 100644
  createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, 
  // Display
 diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
-index fea9e8e..fc245ae 100644
+index fea9e8e..c1e8b11 100644
 --- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
 +++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
 @@ -30,6 +30,7 @@ public final class CameraSessionManager {
@@ -85,29 +85,30 @@ index fea9e8e..fc245ae 100644
  
      // MARK: - Callbacks
  
-@@ -39,6 +40,37 @@ public final class CameraSessionManager {
+@@ -39,6 +40,38 @@ public final class CameraSessionManager {
  
      private init() {}
  
-+    // MARK: - Stream recording (phone-side mux of glasses frames)
++    // MARK: - Stream recording (HEVC passthrough, Mirror CameraAccess sample)
 +
 +    public func startStreamRecording(sessionId: String) throws -> String {
 +        guard cameras[sessionId] != nil else {
 +            throw CameraSessionManagerError.cameraNotAvailable(sessionId)
 +        }
-+        if let existing = recorders[sessionId], existing.isRecording {
++        if let existing = recorders[sessionId], existing.isArmed {
 +            throw NSError(domain: "EMWDAT", code: 45, userInfo: [NSLocalizedDescriptionKey: "Recording already in progress"])
 +        }
 +        let recorder = StreamVideoRecorder()
-+        let url = try recorder.start()
++        recorder.prepareToStart()
 +        recorders[sessionId] = recorder
-+        logger.info("Camera", "Stream recording started", context: ["sessionId": sessionId, "path": url.path])
-+        return url.path
++        logger.info("Camera", "Stream recording armed (waiting for HEVC keyframe)", context: ["sessionId": sessionId])
++        // Path real se conoce al primer keyframe; el stop devuelve el fichero.
++        return "pending"
 +    }
 +
 +    public func stopStreamRecording(sessionId: String) async throws -> String {
 +        guard let recorder = recorders[sessionId] else {
-+            throw NSError(domain: "EMWDAT", code: 42, userInfo: [NSLocalizedDescriptionKey: "No recording in progress"])
++            throw NSError(domain: "EMWDAT", code: 42, userInfo: [NSLocalizedDescriptionKey: "No hay una grabación en curso."])
 +        }
 +        defer { recorders[sessionId] = nil }
 +        let path = try await recorder.stop()
@@ -123,18 +124,59 @@ index fea9e8e..fc245ae 100644
      // MARK: - Configuration
  
      /// Set the event emitter for sending events to JavaScript
-@@ -276,6 +308,10 @@ public final class CameraSessionManager {
-         // Forward to native view
-         frameCallback?(image)
+@@ -260,28 +293,37 @@ public final class CameraSessionManager {
+     }
  
-+        if let recorder = recorders[sessionId], recorder.isRecording {
-+            recorder.append(image: image)
+     private func handleVideoFrame(sessionId: String, frame: VideoFrame) {
+-        let decoder = hevcDecoders[sessionId]
++        // Grabación ANTES del decode: Meta CameraAccess escribe CMSampleBuffer HEVC
++        // en passthrough. No depende de UIImage ni del decoder de preview.
++        if let recorder = recorders[sessionId], recorder.isArmed {
++            recorder.appendVideoFrame(frame.sampleBuffer)
 +        }
-+
-         // Emit metadata to JS
-         emitEvent("onVideoFrame", [
-             "timestamp": Int(Date().timeIntervalSince1970 * 1000),
-@@ -340,6 +376,8 @@ public final class CameraSessionManager {
+ 
+-        // Try SDK's built-in conversion first (works for raw codec).
+-        // For HEVC, makeUIImage() returns nil — fall back to hardware decoder.
+-        let image: UIImage
++        let decoder = hevcDecoders[sessionId]
++        let image: UIImage?
+         if let direct = frame.makeUIImage() {
+             image = direct
+         } else if let decoded = decoder?.decode(frame.sampleBuffer) {
+             image = decoded
+         } else {
+-            return
++            image = nil
+         }
+ 
+-        // Forward to native view
+-        frameCallback?(image)
+-
+-        // Emit metadata to JS
+-        emitEvent("onVideoFrame", [
+-            "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+-            "width": Int(image.size.width),
+-            "height": Int(image.size.height)
+-        ])
++        if let image {
++            frameCallback?(image)
++            emitEvent("onVideoFrame", [
++                "timestamp": Int(Date().timeIntervalSince1970 * 1000),
++                "width": Int(image.size.width),
++                "height": Int(image.size.height)
++            ])
++        } else {
++            // Aun sin preview, avisar a JS de que hay frames (stream vivo).
++            emitEvent("onVideoFrame", [
++                "timestamp": Int(Date().timeIntervalSince1970 * 1000),
++                "width": 0,
++                "height": 0
++            ])
++        }
+     }
+ 
+     private func handleError(sessionId: String, error: StreamError) {
+@@ -340,6 +382,8 @@ public final class CameraSessionManager {
          cameras[sessionId] = nil
          hevcDecoders[sessionId]?.invalidate()
          hevcDecoders[sessionId] = nil
@@ -143,160 +185,230 @@ index fea9e8e..fc245ae 100644
          logger.debug("Camera", "Camera destroyed", context: ["sessionId": sessionId])
      }
  
-@@ -492,3 +530,155 @@ public enum CameraSessionManagerError: LocalizedError {
+@@ -492,3 +536,225 @@ public enum CameraSessionManagerError: LocalizedError {
          }
      }
  }
 +
-+/// Graba frames del stream DAT (UIImage) a un MP4 H.264 local.
-+@MainActor
-+final class StreamVideoRecorder {
++/// Graba el stream DAT en passthrough HEVC (como CameraAccess sample de Meta).
++/// Arranca en el primer keyframe IDR; no re-encodea UIImage.
++final class StreamVideoRecorder: @unchecked Sendable {
++    private let lock = NSLock()
++    private var shouldAcceptNewFrames = false
 +    private var writer: AVAssetWriter?
 +    private var videoInput: AVAssetWriterInput?
-+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
 +    private var outputURL: URL?
-+    private var started = false
-+    private var frameIndex: Int64 = 0
-+    private let fps: Int32 = 15
++    private var streamStartTimestamp: CMTime?
++    private var lastOutputDTS: CMTime?
++    private var framesWritten: Int = 0
++    private let fallbackFrameRate: Int32 = 24
 +
-+    var isRecording: Bool { writer != nil }
-+
-+    func start() throws -> URL {
-+        stopInternal(cancel: true)
-+
-+        let url = FileManager.default.temporaryDirectory
-+            .appendingPathComponent("rayban_stream_\(Int(Date().timeIntervalSince1970 * 1000)).mp4")
-+        if FileManager.default.fileExists(atPath: url.path) {
-+            try? FileManager.default.removeItem(at: url)
-+        }
-+
-+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-+        let settings: [String: Any] = [
-+            AVVideoCodecKey: AVVideoCodecType.h264,
-+            AVVideoWidthKey: 504,
-+            AVVideoHeightKey: 896,
-+            AVVideoCompressionPropertiesKey: [
-+                AVVideoAverageBitRateKey: 1_500_000,
-+                AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel,
-+            ],
-+        ]
-+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-+        input.expectsMediaDataInRealTime = true
-+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-+            assetWriterInput: input,
-+            sourcePixelBufferAttributes: [
-+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
-+                kCVPixelBufferWidthKey as String: 504,
-+                kCVPixelBufferHeightKey as String: 896,
-+            ]
-+        )
-+        guard writer.canAdd(input) else {
-+            throw NSError(domain: "EMWDAT", code: 40, userInfo: [NSLocalizedDescriptionKey: "Cannot add video input"])
-+        }
-+        writer.add(input)
-+        guard writer.startWriting() else {
-+            throw writer.error ?? NSError(domain: "EMWDAT", code: 41, userInfo: [NSLocalizedDescriptionKey: "Cannot start writer"])
-+        }
-+        writer.startSession(atSourceTime: .zero)
-+
-+        self.writer = writer
-+        self.videoInput = input
-+        self.adaptor = adaptor
-+        self.outputURL = url
-+        self.started = true
-+        self.frameIndex = 0
-+        return url
++    var isArmed: Bool {
++        lock.lock(); defer { lock.unlock() }
++        return shouldAcceptNewFrames || writer != nil
 +    }
 +
-+    func append(image: UIImage) {
-+        guard started, let writer, let input = videoInput, let adaptor else { return }
-+        guard writer.status == .writing, input.isReadyForMoreMediaData else { return }
-+        guard let buffer = pixelBuffer(from: image, width: 504, height: 896) else { return }
++    func prepareToStart() {
++        lock.lock()
++        defer { lock.unlock() }
++        cancelLocked()
++        shouldAcceptNewFrames = true
++        framesWritten = 0
++    }
 +
-+        let time = CMTime(value: frameIndex, timescale: fps)
-+        frameIndex += 1
-+        _ = adaptor.append(buffer, withPresentationTime: time)
++    func appendVideoFrame(_ sampleBuffer: CMSampleBuffer) {
++        lock.lock()
++        defer { lock.unlock() }
++
++        if writer == nil {
++            guard shouldAcceptNewFrames, sampleBuffer.isHEVCKeyframe() else { return }
++            guard startWriterLocked(with: sampleBuffer) else { return }
++        }
++
++        guard let writer, let videoInput, writer.status == .writing, videoInput.isReadyForMoreMediaData else {
++            return
++        }
++
++        let sourcePTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
++        let sourceDTS = CMSampleBufferGetDecodeTimeStamp(sampleBuffer)
++        let originalDuration = CMSampleBufferGetDuration(sampleBuffer)
++        let frameDuration =
++            (originalDuration.isValid && originalDuration > .zero)
++            ? originalDuration
++            : CMTimeMake(value: 1, timescale: fallbackFrameRate)
++
++        let timelineStart = streamStartTimestamp ?? sourcePTS
++        if streamStartTimestamp == nil {
++            streamStartTimestamp = sourcePTS
++        }
++
++        var dts = sourceDTS.isValid ? CMTimeSubtract(sourceDTS, timelineStart) : CMTimeSubtract(sourcePTS, timelineStart)
++        if let lastDTS = lastOutputDTS {
++            let floor = CMTimeAdd(lastDTS, frameDuration)
++            if dts < floor { dts = floor }
++        }
++        var pts = CMTimeSubtract(sourcePTS, timelineStart)
++        if pts < dts { pts = dts }
++
++        var timingInfo = CMSampleTimingInfo(duration: frameDuration, presentationTimeStamp: pts, decodeTimeStamp: dts)
++        var adjusted: CMSampleBuffer?
++        guard CMSampleBufferCreateCopyWithNewTiming(
++            allocator: kCFAllocatorDefault,
++            sampleBuffer: sampleBuffer,
++            sampleTimingEntryCount: 1,
++            sampleTimingArray: &timingInfo,
++            sampleBufferOut: &adjusted
++        ) == noErr, let adjusted else {
++            return
++        }
++
++        let isSync = sampleBuffer.isHEVCKeyframe()
++        if let attachments = CMSampleBufferGetSampleAttachmentsArray(adjusted, createIfNecessary: true) as? [NSMutableDictionary],
++           let dict = attachments.first {
++            dict[kCMSampleAttachmentKey_NotSync] = !isSync
++            dict[kCMSampleAttachmentKey_DependsOnOthers] = !isSync
++        }
++
++        if videoInput.append(adjusted) {
++            lastOutputDTS = dts
++            framesWritten += 1
++        }
 +    }
 +
 +    func stop() async throws -> String {
-+        guard let writer, let input = videoInput, let url = outputURL else {
-+            throw NSError(domain: "EMWDAT", code: 42, userInfo: [NSLocalizedDescriptionKey: "No recording in progress"])
++        let (writer, input, url, frames) = lock.withLock { () -> (AVAssetWriter?, AVAssetWriterInput?, URL?, Int) in
++            shouldAcceptNewFrames = false
++            let result = (self.writer, self.videoInput, self.outputURL, self.framesWritten)
++            return result
 +        }
-+        started = false
++
++        guard let writer, let input, let url else {
++            cancel()
++            throw NSError(
++                domain: "EMWDAT",
++                code: 44,
++                userInfo: [NSLocalizedDescriptionKey: "No llegaron frames de las gafas. Abre las patillas, mira al coche y espera a ver el preview."]
++            )
++        }
++
 +        input.markAsFinished()
-+
-+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-+            writer.finishWriting {
-+                continuation.resume()
-+            }
-+        }
-+
++        await writer.finishWriting()
 +        let status = writer.status
 +        let error = writer.error
-+        stopInternal(cancel: false)
 +
-+        if status != .completed {
-+            throw error ?? NSError(domain: "EMWDAT", code: 43, userInfo: [NSLocalizedDescriptionKey: "Recording finalize failed"])
++        lock.lock()
++        self.writer = nil
++        self.videoInput = nil
++        self.outputURL = nil
++        self.streamStartTimestamp = nil
++        self.lastOutputDTS = nil
++        lock.unlock()
++
++        if frames < 2 {
++            try? FileManager.default.removeItem(at: url)
++            throw NSError(
++                domain: "EMWDAT",
++                code: 44,
++                userInfo: [NSLocalizedDescriptionKey: "Grabación demasiado corta (sin keyframes HEVC). Espera 1–2 s con el preview visible y vuelve a parar."]
++            )
 +        }
-+        if frameIndex < 2 {
-+            throw NSError(domain: "EMWDAT", code: 44, userInfo: [NSLocalizedDescriptionKey: "Recording too short — no frames from glasses"])
++        if status != .completed {
++            throw error ?? NSError(
++                domain: "EMWDAT",
++                code: 43,
++                userInfo: [NSLocalizedDescriptionKey: "No se pudo finalizar el vídeo de las gafas."]
++            )
 +        }
 +        return url.path
 +    }
 +
 +    func cancel() {
-+        stopInternal(cancel: true)
++        lock.lock()
++        cancelLocked()
++        lock.unlock()
 +    }
 +
-+    private func stopInternal(cancel: Bool) {
-+        started = false
-+        if cancel, let url = outputURL {
++    private func startWriterLocked(with sampleBuffer: CMSampleBuffer) -> Bool {
++        guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) else { return false }
++        let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
++        guard dimensions.width > 0, dimensions.height > 0 else { return false }
++
++        let url = FileManager.default.temporaryDirectory
++            .appendingPathComponent("rayban_stream_\(Int(Date().timeIntervalSince1970 * 1000)).mov")
++        try? FileManager.default.removeItem(at: url)
++
++        do {
++            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
++            // Passthrough HEVC: outputSettings nil + sourceFormatHint (CameraAccess sample).
++            let input = AVAssetWriterInput(
++                mediaType: .video,
++                outputSettings: nil,
++                sourceFormatHint: formatDescription
++            )
++            input.expectsMediaDataInRealTime = true
++            guard writer.canAdd(input) else { return false }
++            writer.add(input)
++            guard writer.startWriting() else { return false }
++            writer.startSession(atSourceTime: .zero)
++
++            self.writer = writer
++            self.videoInput = input
++            self.outputURL = url
++            self.streamStartTimestamp = nil
++            self.lastOutputDTS = nil
++            return true
++        } catch {
++            return false
++        }
++    }
++
++    private func cancelLocked() {
++        shouldAcceptNewFrames = false
++        if let url = outputURL {
 +            try? FileManager.default.removeItem(at: url)
 +        }
 +        writer = nil
 +        videoInput = nil
-+        adaptor = nil
 +        outputURL = nil
-+        frameIndex = 0
++        streamStartTimestamp = nil
++        lastOutputDTS = nil
++        framesWritten = 0
 +    }
++}
 +
-+    private func pixelBuffer(from image: UIImage, width: Int, height: Int) -> CVPixelBuffer? {
-+        var buffer: CVPixelBuffer?
-+        let attrs: [CFString: Any] = [
-+            kCVPixelBufferCGImageCompatibilityKey: true,
-+            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
-+        ]
-+        let status = CVPixelBufferCreate(
-+            kCFAllocatorDefault,
-+            width,
-+            height,
-+            kCVPixelFormatType_32BGRA,
-+            attrs as CFDictionary,
-+            &buffer
-+        )
-+        guard status == kCVReturnSuccess, let buffer else { return nil }
-+
-+        CVPixelBufferLockBaseAddress(buffer, [])
-+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-+
-+        guard let context = CGContext(
-+            data: CVPixelBufferGetBaseAddress(buffer),
-+            width: width,
-+            height: height,
-+            bitsPerComponent: 8,
-+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-+            space: CGColorSpaceCreateDeviceRGB(),
-+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-+        ) else {
-+            return nil
++extension CMSampleBuffer {
++    /// HEVC keyframe NAL types: BLA (16-18), IDR (19-20), CRA (21). From Meta CameraAccess.
++    func isHEVCKeyframe() -> Bool {
++        guard let dataBuffer = CMSampleBufferGetDataBuffer(self) else { return false }
++        let totalLength = CMBlockBufferGetDataLength(dataBuffer)
++        var offset = 0
++        while offset + 4 < totalLength {
++            var nalLengthBE: UInt32 = 0
++            guard CMBlockBufferCopyDataBytes(dataBuffer, atOffset: offset, dataLength: 4, destination: &nalLengthBE) == kCMBlockBufferNoErr else {
++                break
++            }
++            let nalLength = Int(UInt32(bigEndian: nalLengthBE))
++            offset += 4
++            guard nalLength > 0, offset + nalLength <= totalLength else { break }
++            var nalHeader: UInt8 = 0
++            guard CMBlockBufferCopyDataBytes(dataBuffer, atOffset: offset, dataLength: 1, destination: &nalHeader) == kCMBlockBufferNoErr else {
++                break
++            }
++            let nalUnitType = (nalHeader >> 1) & 0x3F
++            if nalUnitType >= 16 && nalUnitType <= 21 {
++                return true
++            }
++            offset += nalLength
 +        }
++        return false
++    }
++}
 +
-+        UIGraphicsPushContext(context)
-+        context.translateBy(x: 0, y: CGFloat(height))
-+        context.scaleBy(x: 1, y: -1)
-+        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-+        UIGraphicsPopContext()
-+        return buffer
++private extension NSLock {
++    func withLock<T>(_ body: () -> T) -> T {
++        lock()
++        defer { unlock() }
++        return body()
 +    }
 +}
 diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
