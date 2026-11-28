@@ -23,6 +23,15 @@ export type Vehicle = {
   tires: VehicleTireStub[];
 };
 
+/** Fila de listado con resumen del último informe. */
+export type VehicleListItem = Vehicle & {
+  createdAt: string;
+  hasReport: boolean;
+  reportGenerated: boolean;
+  reportCount: number;
+  latestReportStatus: string | null;
+};
+
 export type TireTyreIds = Record<TireId, TyreId | null>;
 
 export function emptyTireTyreIds(): TireTyreIds {

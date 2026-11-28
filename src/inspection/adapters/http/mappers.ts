@@ -18,7 +18,11 @@ import {
   type TyreAnalysis,
   type TyreAnalysisResult,
 } from '@/inspection/domain/model/Tyre';
-import { type Vehicle, type VehicleTireStub } from '@/inspection/domain/model/Vehicle';
+import {
+  type Vehicle,
+  type VehicleListItem,
+  type VehicleTireStub,
+} from '@/inspection/domain/model/Vehicle';
 
 function asPosition(value: GeneratedTyrePosition | string): TyrePosition {
   return value as TyrePosition;
@@ -57,6 +61,17 @@ export function mapRegisterVehicle(dto: RegisterVehicleResponseDto): Vehicle {
 
 export function mapVehicleRecord(dto: VehicleRecordResponseDto): Vehicle {
   return mapVehiclePayload(dto.id, dto.vehicle);
+}
+
+export function mapVehicleListItem(dto: VehicleRecordResponseDto): VehicleListItem {
+  return {
+    ...mapVehiclePayload(dto.id, dto.vehicle),
+    createdAt: dto.createdAt,
+    hasReport: Boolean(dto.hasReport),
+    reportGenerated: Boolean(dto.reportGenerated),
+    reportCount: dto.reportCount ?? 0,
+    latestReportStatus: dto.latestReport?.status ?? null,
+  };
 }
 
 function mapAnalysisData(dto: TyreAnalysisDto): TyreAnalysis {

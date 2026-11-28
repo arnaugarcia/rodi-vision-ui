@@ -10,8 +10,8 @@
     "backgroundColor": "#63666A",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "es.rodi.vision",
-      "appleTeamId": "H9H3D7C73M",
+      "bundleIdentifier": "es.rodi.vision.arnau",
+      "appleTeamId": "D563ZNG3UF",
       "deploymentTarget": "17.2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false

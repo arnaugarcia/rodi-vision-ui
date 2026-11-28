@@ -57,7 +57,9 @@ def fix_react_codegen_sources!(installer)
     end
   end
 
-  rnscreens_group = nil
+  # Prefer ReactCodegen output over react-native-screens' hand-written C++ —
+  # both groups end with .../react/renderer/components/rnscreens.
+  candidates = []
   each_group(project.main_group) do |group|
     begin
       path = group.real_path.to_s
@@ -65,16 +67,21 @@ def fix_react_codegen_sources!(installer)
       next
     end
     next unless path.end_with?('/react/renderer/components/rnscreens')
-    rnscreens_group = group
-    break
+    candidates << [group, path]
   end
+
+  rnscreens_group, group_dir = candidates.find do |_group, path|
+    path.include?('/ReactCodegen/') && File.exist?(File.join(path, 'EventEmitters.cpp'))
+  end
+  rnscreens_group, group_dir = candidates.find do |_group, path|
+    File.exist?(File.join(path, 'EventEmitters.cpp'))
+  end if rnscreens_group.nil?
 
   unless rnscreens_group
     log.call('[fix-react-codegen] codegen rnscreens group not found — skip')
     return
   end
 
-  group_dir = rnscreens_group.real_path.to_s
   log.call("[fix-react-codegen] rnscreens dir=#{group_dir}")
   added = 0
 

@@ -9,6 +9,7 @@ import {
   mapReportAccepted,
   mapReportStatus,
   mapTyreRecord,
+  mapVehicleListItem,
   mapVehicleRecord,
 } from '@/inspection/adapters/http/mappers';
 import { placeholderPlateUploadBlob } from '@/inspection/adapters/http/placeholderUpload';
@@ -24,7 +25,12 @@ import {
   type ReportId,
 } from '@/inspection/domain/model/Report';
 import { type TyreAnalysisResult } from '@/inspection/domain/model/Tyre';
-import { type TyreId, type Vehicle, type VehicleId } from '@/inspection/domain/model/Vehicle';
+import {
+  type TyreId,
+  type Vehicle,
+  type VehicleId,
+  type VehicleListItem,
+} from '@/inspection/domain/model/Vehicle';
 import { type InspectionGateway } from '@/inspection/domain/ports/InspectionGateway';
 
 /**
@@ -58,10 +64,27 @@ export class OpenApiInspectionGateway implements InspectionGateway {
     }
   }
 
+  async listVehicles(): Promise<VehicleListItem[]> {
+    try {
+      const list = await this.clients.vehicles.listVehiclesApiVehiclesGet({});
+      return (list ?? []).map(mapVehicleListItem);
+    } catch (error) {
+      throw await mapHttpError(error);
+    }
+  }
+
   async getVehicle(vehicleId: VehicleId): Promise<Vehicle> {
     try {
       const dto = await this.clients.vehicles.getVehicleApiVehiclesVehicleIdGet({ vehicleId });
       return mapVehicleRecord(dto);
+    } catch (error) {
+      throw await mapHttpError(error);
+    }
+  }
+
+  async deleteVehicle(vehicleId: VehicleId): Promise<void> {
+    try {
+      await this.clients.vehicles.deleteVehicleApiVehiclesVehicleIdDelete({ vehicleId });
     } catch (error) {
       throw await mapHttpError(error);
     }

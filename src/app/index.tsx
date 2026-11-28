@@ -1,9 +1,17 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import {
+  PanResponder,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCapture } from '@/capture/composition/CaptureProvider';
 import { BrandMark } from '@/components/BrandMark';
+import { HomeMenu } from '@/components/HomeMenu';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RaybanStatusFlag } from '@/components/RaybanStatusFlag';
 import { STEPS } from '@/steps';
@@ -14,6 +22,24 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { reset } = useInforme();
   const { connected } = useCapture();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = useRef(() => setMenuOpen(true));
+  openMenu.current = () => setMenuOpen(true);
+
+  const edgeSwipe = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_evt, gesture) =>
+          gesture.dx > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderRelease: (_evt, gesture) => {
+          if (gesture.dx > 36 || gesture.vx > 0.35) {
+            openMenu.current();
+          }
+        },
+      }),
+    [],
+  );
 
   const startInforme = () => {
     reset();
@@ -22,8 +48,17 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.screen}>
+      {/* Zona invisible: desliza desde el borde izquierdo para abrir el menú */}
+      <View
+        accessibilityLabel="Desliza desde la izquierda para abrir el menú"
+        accessibilityRole="adjustable"
+        style={styles.edgeHit}
+        {...edgeSwipe.panHandlers}
+      />
+      <View style={[styles.edgeHint, { top: insets.top + 120 }]} pointerEvents="none" />
+
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
         contentInsetAdjustmentBehavior="never"
       >
         <View style={styles.hero}>
@@ -56,8 +91,21 @@ export default function HomeScreen() {
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <PrimaryButton label="Iniciar informe" onPress={startInforme} />
-        <Text style={styles.footerNote}>Paso 1 · matrícula</Text>
+        <Text style={styles.footerNote}>Desliza desde la izquierda · menú</Text>
       </View>
+
+      <HomeMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onOpenVehicles={() => {
+          setMenuOpen(false);
+          router.push('/vehiculos');
+        }}
+        onOpenProfile={() => {
+          setMenuOpen(false);
+          router.push('/perfil');
+        }}
+      />
     </View>
   );
 }
@@ -66,6 +114,24 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.canvas,
     flex: 1,
+  },
+  edgeHit: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    top: 0,
+    width: 28,
+    zIndex: 20,
+  },
+  edgeHint: {
+    backgroundColor: 'rgba(54, 55, 58, 0.12)',
+    borderCurve: 'continuous',
+    borderRadius: 2,
+    height: 42,
+    left: 4,
+    position: 'absolute',
+    width: 3,
+    zIndex: 19,
   },
   content: {
     paddingBottom: 24,

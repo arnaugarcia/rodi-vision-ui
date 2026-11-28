@@ -1,7 +1,8 @@
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/EMWDATModule.d.ts /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/EMWDATModule.d.ts
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts	2026-11-29 00:01:47
-@@ -52,6 +52,9 @@
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
+index f65916f..3a6b112 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.d.ts
+@@ -52,6 +52,9 @@ declare class EMWDATNativeModule extends NativeModule<EMWDATModuleEvents> {
      captureHighQualityPhoto(sessionId: string, config: PhotoConfiguration): Promise<void>;
      startCameraStream(sessionId: string): Promise<void>;
      stopCameraStream(sessionId: string): Promise<void>;
@@ -11,7 +12,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
      mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
      startMockDeviceTestServer(port: number): Promise<number>;
      stopMockDeviceTestServer(): Promise<void>;
-@@ -240,6 +243,12 @@
+@@ -240,6 +243,12 @@ export declare function captureHighQualityPhoto(sessionId: string, config?: Phot
  export declare function startCameraStream(sessionId: string): Promise<void>;
  /** Stop the video stream while retaining the camera and photo child. */
  export declare function stopCameraStream(sessionId: string): Promise<void>;
@@ -24,10 +25,11 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
  /** Debug-only: inject a DAT 1.0 mock service event. */
  export declare function mockDeviceSimulate(deviceId: string, event: MockDeviceEvent): Promise<string | boolean | null>;
  /** Debug-only: start the SDK test server and return its bound port. */
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/EMWDATModule.js /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/EMWDATModule.js
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js	2026-11-29 00:01:47
-@@ -338,6 +338,18 @@
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
+index 73f8554..af9ccb2 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/EMWDATModule.js
+@@ -338,6 +338,18 @@ export async function startCameraStream(sessionId) {
  export async function stopCameraStream(sessionId) {
      return EMWDATModule.stopCameraStream(sessionId);
  }
@@ -46,9 +48,10 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
  /** Debug-only: inject a DAT 1.0 mock service event. */
  export async function mockDeviceSimulate(deviceId, event) {
      return EMWDATModule.mockDeviceSimulate(deviceId, event);
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/index.d.ts /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/index.d.ts
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts	2026-11-29 00:01:47
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
+index 8b83743..d3f88b4 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.d.ts
 @@ -1,5 +1,5 @@
  export { useMetaWearables } from "./useMetaWearables";
  export { EMWDATStreamView } from "./EMWDATStreamView";
@@ -57,10 +60,11 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
  export * from "./EMWDAT.types";
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/build/index.js /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/build/index.js
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js	2026-11-29 00:01:47
-@@ -4,7 +4,7 @@
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
+index ae79c71..d55e4ac 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/build/index.js
+@@ -4,7 +4,7 @@ export { useMetaWearables } from "./useMetaWearables";
  export { EMWDATStreamView } from "./EMWDATStreamView";
  // Native module + typed wrapper functions
  // On web, resolved to EMWDATModule.web.ts via platform-specific file resolution
@@ -69,10 +73,11 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
  // Session-based streaming
  createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, 
  // Display
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/ios/CameraSessionManager.swift /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/ios/CameraSessionManager.swift
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift	2026-11-29 00:01:47
-@@ -30,6 +30,7 @@
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
+index fea9e8e..1add3fe 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
+@@ -30,6 +30,7 @@ public final class CameraSessionManager {
      private var captureTokens: [String: [AnyListenerToken]] = [:]
      private var photoTokens: [String: AnyListenerToken] = [:]
      private var hevcDecoders: [String: HEVCDecoder] = [:]
@@ -80,7 +85,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
  
      // MARK: - Callbacks
  
-@@ -39,6 +40,38 @@
+@@ -39,6 +40,38 @@ public final class CameraSessionManager {
  
      private init() {}
  
@@ -119,7 +124,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
      // MARK: - Configuration
  
      /// Set the event emitter for sending events to JavaScript
-@@ -128,18 +161,22 @@
+@@ -128,18 +161,22 @@ public final class CameraSessionManager {
  
          if config.audioCodec != nil {
              audioTokens[sessionId] = stream.audioFramePublisher.listen { [weak self] frame in
@@ -153,7 +158,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
              }
          }
          if startStream { stream.start() }
-@@ -260,28 +297,37 @@
+@@ -260,28 +297,37 @@ public final class CameraSessionManager {
      }
  
      private func handleVideoFrame(sessionId: String, frame: VideoFrame) {
@@ -205,7 +210,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
      }
  
      private func handleError(sessionId: String, error: StreamError) {
-@@ -340,6 +386,8 @@
+@@ -340,6 +386,8 @@ public final class CameraSessionManager {
          cameras[sessionId] = nil
          hevcDecoders[sessionId]?.invalidate()
          hevcDecoders[sessionId] = nil
@@ -214,7 +219,7 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
          logger.debug("Camera", "Camera destroyed", context: ["sessionId": sessionId])
      }
  
-@@ -458,9 +506,23 @@
+@@ -458,9 +506,23 @@ extension CameraSessionManager {
          }
          var audioCodec: MWDATCamera.AudioCodec?
          if let audio = dict["audioCodec"] as? [String: Any] {
@@ -241,12 +246,10 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
                  throw NSError(domain: "EMWDAT", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid audio codec configuration"])
              }
              audioCodec = .pcm(sampleRate: rate, numberOfChannels: UInt32(channels))
-@@ -490,5 +552,381 @@
-         case .notConfigured:
-             return "Wearables SDK has not been configured"
+@@ -492,3 +554,379 @@ public enum CameraSessionManagerError: LocalizedError {
          }
-+    }
-+}
+     }
+ }
 +
 +/// Graba el stream DAT: vídeo HEVC passthrough + audio PCM de las gafas → AAC.
 +/// Arranca en el primer keyframe IDR (como CameraAccess de Meta).
@@ -621,12 +624,13 @@ diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean
 +        lock()
 +        defer { unlock() }
 +        return body()
-     }
- }
-diff -Naur /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/clean/package/ios/EMWDATModule.swift /var/folders/_p/cg99ywns0f1c9cx_gldhhfx00000gp/T/tmp.j2BwtXxLNg/dirty/expo-meta-wearables-dat/ios/EMWDATModule.swift
---- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift	1985-10-26 09:15:00
-+++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift	2026-11-29 00:01:47
-@@ -624,6 +624,35 @@
++    }
++}
+diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
+index 63a17a5..0e6be4d 100644
+--- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
++++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/EMWDATModule.swift
+@@ -624,6 +624,35 @@ public class EMWDATModule: Module {
          AsyncFunction("stopCameraStream") { (id: String) in
              try await MainActor.run { try CameraSessionManager.shared.stopCameraStream(id) }
          }

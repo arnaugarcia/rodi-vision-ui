@@ -5,7 +5,12 @@ import {
   type ReportId,
 } from '@/inspection/domain/model/Report';
 import { type TyreAnalysisResult } from '@/inspection/domain/model/Tyre';
-import { type TyreId, type Vehicle, type VehicleId } from '@/inspection/domain/model/Vehicle';
+import {
+  type TyreId,
+  type Vehicle,
+  type VehicleId,
+  type VehicleListItem,
+} from '@/inspection/domain/model/Vehicle';
 
 /**
  * Puerto de salida (driven): el núcleo habla de inspección, no de HTTP/OpenAPI.
@@ -16,7 +21,13 @@ export interface InspectionGateway {
   /** Registra el vehículo por matrícula (OCR local). No sube la foto. */
   registerVehicle(input: { plate: string }): Promise<Vehicle>;
 
+  /** Lista vehículos registrados (más recientes primero). */
+  listVehicles(): Promise<VehicleListItem[]>;
+
   getVehicle(vehicleId: VehicleId): Promise<Vehicle>;
+
+  /** Borra vehículo + neumáticos + informes asociados. */
+  deleteVehicle(vehicleId: VehicleId): Promise<void>;
 
   analyzeTyre(input: {
     vehicleId: VehicleId;
