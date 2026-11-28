@@ -108,14 +108,46 @@ export class OpenApiInspectionGateway implements InspectionGateway {
     vehicleId: VehicleId;
     video: MediaFile;
     emailTo?: string;
+    generateReport?: boolean;
   }): Promise<ReportAccepted> {
     try {
       if (__DEV__) {
-        console.warn('[InspectionAPI] submitWalkaroundVideo file', input.video.uri);
+        console.warn(
+          '[InspectionAPI] submitWalkaroundVideo',
+          input.video.uri,
+          'generateReport=',
+          input.generateReport ?? true,
+        );
       }
       const dto = await this.clients.reports.createVideoReportApiVehiclesVehicleIdReportsVideoPost({
         vehicleId: input.vehicleId,
         file: toUploadBlob(input.video),
+        emailTo: input.emailTo ?? undefined,
+        generateReport: input.generateReport,
+      });
+      return mapReportAccepted(dto);
+    } catch (error) {
+      throw await mapHttpError(error);
+    }
+  }
+
+  async generateWalkaroundReport(input: {
+    vehicleId: VehicleId;
+    reportId: ReportId;
+    emailTo?: string;
+  }): Promise<ReportAccepted> {
+    try {
+      if (__DEV__) {
+        console.warn(
+          '[InspectionAPI] generateWalkaroundReport',
+          input.reportId,
+          'emailTo=',
+          input.emailTo ?? '(default)',
+        );
+      }
+      const dto = await this.clients.reports.generateReportApiVehiclesVehicleIdReportsReportIdPost({
+        vehicleId: input.vehicleId,
+        reportId: input.reportId,
         emailTo: input.emailTo ?? undefined,
       });
       return mapReportAccepted(dto);

@@ -64,6 +64,15 @@ async function ensureGlassesCameraPermission(): Promise<PermissionStatus> {
   return requestPermission('camera');
 }
 
+/** El stream con audioCodec exige permiso mic DAT; sin él el stream falla al frame 0. */
+async function ensureGlassesMicrophonePermission(): Promise<PermissionStatus> {
+  const current = await checkPermissionStatus('microphone');
+  if (current === 'granted') {
+    return current;
+  }
+  return requestPermission('microphone');
+}
+
 function mapPress(pressType: unknown): CaptureGesture | null {
   const raw = String(pressType ?? '')
     .replace(/^\./, '')
@@ -582,6 +591,14 @@ export class RaybanSessionActor {
   }
 
   private async attachCameraStream(sessionId: string) {
+    const mic = await ensureGlassesMicrophonePermission();
+    log('microphone permission', mic);
+    if (mic !== 'granted') {
+      throw new Error(
+        'Falta permiso de micrófono en Meta AI. Sin él el vídeo 360 no lleva audio para el informe.',
+      );
+    }
+
     const epoch = ++this.cameraEpoch;
     // Antes de strip: stopPhoto dispara `stopped` y el recreate no debe pelear.
     this.cameraMode = 'stream';
@@ -597,15 +614,16 @@ export class RaybanSessionActor {
         log('camera+stream attempt', attempt);
         try {
           await this.stripCamera(sessionId);
-          // Igual que CameraAccess (Meta): hvc1 + low + 24 fps → passthrough HEVC a fichero.
+          // hvc1 + PCM 16 kHz mono (Whisper) vía audio del stream DAT — no HFP.
           const streaming = waitForStreamReady(sessionId, STREAM_READY_TIMEOUT_MS);
           await addCameraToSession(sessionId, {
             startStream: true,
             resolution: 'low',
             frameRate: 24,
             videoCodec: 'hvc1',
+            audioCodec: { sampleRate: 16000, numberOfChannels: 1 },
           });
-          log('camera added (stream hvc1 low/24)');
+          log('camera added (stream hvc1 low/24 + pcm16k)');
           try {
             await startCameraStream(sessionId);
           } catch {

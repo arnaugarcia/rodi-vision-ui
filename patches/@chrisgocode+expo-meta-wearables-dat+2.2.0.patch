@@ -74,7 +74,7 @@ index ae79c71..d55e4ac 100644
  createSession, startSession, stopSession, addCameraToSession, removeCameraFromSession, addStreamToSession, removeStreamFromSession, capturePhoto, 
  // Display
 diff --git a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
-index fea9e8e..c1e8b11 100644
+index fea9e8e..0d0198e 100644
 --- a/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
 +++ b/node_modules/@chrisgocode/expo-meta-wearables-dat/ios/CameraSessionManager.swift
 @@ -30,6 +30,7 @@ public final class CameraSessionManager {
@@ -124,7 +124,41 @@ index fea9e8e..c1e8b11 100644
      // MARK: - Configuration
  
      /// Set the event emitter for sending events to JavaScript
-@@ -260,28 +293,37 @@ public final class CameraSessionManager {
+@@ -128,18 +161,22 @@ public final class CameraSessionManager {
+ 
+         if config.audioCodec != nil {
+             audioTokens[sessionId] = stream.audioFramePublisher.listen { [weak self] frame in
+-                let buffer = frame.pcmBuffer
+-                let buffers = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+-                var bytes = Data()
+-                for item in buffers {
+-                    if let pointer = item.mData { bytes.append(pointer.assumingMemoryBound(to: UInt8.self), count: Int(item.mDataByteSize)) }
++                // Mux al recorder nativo (API/Whisper) + evento JS opcional.
++                Task { @MainActor in
++                    guard let self else { return }
++                    if let recorder = self.recorders[sessionId], recorder.isArmed {
++                        recorder.appendAudioPCM(frame.pcmBuffer, presentationTime: frame.presentationTimeStamp)
++                    }
++                    let buffer = frame.pcmBuffer
++                    let body: [String: Any] = [
++                        "sessionId": sessionId,
++                        "encoding": buffer.format.commonFormat == .pcmFormatFloat32 ? "float32" : "int16",
++                        "sampleRate": buffer.format.sampleRate,
++                        "numberOfChannels": buffer.format.channelCount,
++                        "presentationTimeUs": CMTimeGetSeconds(frame.presentationTimeStamp) * 1_000_000,
++                    ]
++                    self.emitEvent("onAudioFrame", body)
+                 }
+-                let body: [String: Any] = ["sessionId": sessionId, "data": bytes.base64EncodedString(),
+-                    "encoding": buffer.format.commonFormat == .pcmFormatFloat32 ? "float32" : "int16",
+-                    "interleaved": buffer.format.isInterleaved, "sampleRate": buffer.format.sampleRate,
+-                    "numberOfChannels": buffer.format.channelCount,
+-                    "presentationTimeUs": CMTimeGetSeconds(frame.presentationTimeStamp) * 1_000_000]
+-                Task { @MainActor in self?.emitEvent("onAudioFrame", body) }
+             }
+         }
+         if startStream { stream.start() }
+@@ -260,28 +297,37 @@ public final class CameraSessionManager {
      }
  
      private func handleVideoFrame(sessionId: String, frame: VideoFrame) {
@@ -176,7 +210,7 @@ index fea9e8e..c1e8b11 100644
      }
  
      private func handleError(sessionId: String, error: StreamError) {
-@@ -340,6 +382,8 @@ public final class CameraSessionManager {
+@@ -340,6 +386,8 @@ public final class CameraSessionManager {
          cameras[sessionId] = nil
          hevcDecoders[sessionId]?.invalidate()
          hevcDecoders[sessionId] = nil
@@ -185,23 +219,27 @@ index fea9e8e..c1e8b11 100644
          logger.debug("Camera", "Camera destroyed", context: ["sessionId": sessionId])
      }
  
-@@ -492,3 +536,225 @@ public enum CameraSessionManagerError: LocalizedError {
+@@ -492,3 +540,361 @@ public enum CameraSessionManagerError: LocalizedError {
          }
      }
  }
 +
-+/// Graba el stream DAT en passthrough HEVC (como CameraAccess sample de Meta).
-+/// Arranca en el primer keyframe IDR; no re-encodea UIImage.
++/// Graba el stream DAT: vídeo HEVC passthrough + audio PCM de las gafas → AAC.
++/// Arranca en el primer keyframe IDR (como CameraAccess de Meta).
 +final class StreamVideoRecorder: @unchecked Sendable {
 +    private let lock = NSLock()
 +    private var shouldAcceptNewFrames = false
 +    private var writer: AVAssetWriter?
 +    private var videoInput: AVAssetWriterInput?
++    private var audioInput: AVAssetWriterInput?
 +    private var outputURL: URL?
 +    private var streamStartTimestamp: CMTime?
 +    private var lastOutputDTS: CMTime?
 +    private var framesWritten: Int = 0
++    private var audioSamplesWritten: Int = 0
 +    private let fallbackFrameRate: Int32 = 24
++    private let audioSampleRate = 16_000.0
++    private let audioBitRate = 64_000
 +
 +    var isArmed: Bool {
 +        lock.lock(); defer { lock.unlock() }
@@ -214,6 +252,7 @@ index fea9e8e..c1e8b11 100644
 +        cancelLocked()
 +        shouldAcceptNewFrames = true
 +        framesWritten = 0
++        audioSamplesWritten = 0
 +    }
 +
 +    func appendVideoFrame(_ sampleBuffer: CMSampleBuffer) {
@@ -275,14 +314,44 @@ index fea9e8e..c1e8b11 100644
 +        }
 +    }
 +
++    /// PCM Float32 de `stream.audioFramePublisher` (mic de las gafas vía DAT, no HFP).
++    func appendAudioPCM(_ pcmBuffer: AVAudioPCMBuffer, presentationTime: CMTime) {
++        lock.lock()
++        defer { lock.unlock() }
++
++        guard let writer, let audioInput, writer.status == .writing, audioInput.isReadyForMoreMediaData else {
++            return
++        }
++        guard let timelineStart = streamStartTimestamp, presentationTime.isValid else { return }
++        guard let channelData = pcmBuffer.floatChannelData?[0] else { return }
++
++        let frameCount = Int(pcmBuffer.frameLength)
++        guard frameCount > 0 else { return }
++
++        let sampleRate = pcmBuffer.format.sampleRate > 0 ? pcmBuffer.format.sampleRate : audioSampleRate
++        let pts = CMTimeSubtract(presentationTime, timelineStart)
++        guard pts.isValid, pts.seconds >= 0 else { return }
++
++        let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
++        guard let sampleBuffer = Self.makeAudioSampleBuffer(
++            samples: samples,
++            sampleRate: sampleRate,
++            presentationTime: pts
++        ) else { return }
++
++        if audioInput.append(sampleBuffer) {
++            audioSamplesWritten += frameCount
++        }
++    }
++
 +    func stop() async throws -> String {
-+        let (writer, input, url, frames) = lock.withLock { () -> (AVAssetWriter?, AVAssetWriterInput?, URL?, Int) in
++        let (writer, videoInput, audioInput, url, frames) = lock.withLock {
++            () -> (AVAssetWriter?, AVAssetWriterInput?, AVAssetWriterInput?, URL?, Int) in
 +            shouldAcceptNewFrames = false
-+            let result = (self.writer, self.videoInput, self.outputURL, self.framesWritten)
-+            return result
++            return (self.writer, self.videoInput, self.audioInput, self.outputURL, self.framesWritten)
 +        }
 +
-+        guard let writer, let input, let url else {
++        guard let writer, let videoInput, let url else {
 +            cancel()
 +            throw NSError(
 +                domain: "EMWDAT",
@@ -291,7 +360,8 @@ index fea9e8e..c1e8b11 100644
 +            )
 +        }
 +
-+        input.markAsFinished()
++        videoInput.markAsFinished()
++        audioInput?.markAsFinished()
 +        await writer.finishWriting()
 +        let status = writer.status
 +        let error = writer.error
@@ -299,6 +369,7 @@ index fea9e8e..c1e8b11 100644
 +        lock.lock()
 +        self.writer = nil
 +        self.videoInput = nil
++        self.audioInput = nil
 +        self.outputURL = nil
 +        self.streamStartTimestamp = nil
 +        self.lastOutputDTS = nil
@@ -339,20 +410,35 @@ index fea9e8e..c1e8b11 100644
 +
 +        do {
 +            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-+            // Passthrough HEVC: outputSettings nil + sourceFormatHint (CameraAccess sample).
-+            let input = AVAssetWriterInput(
++            let video = AVAssetWriterInput(
 +                mediaType: .video,
 +                outputSettings: nil,
 +                sourceFormatHint: formatDescription
 +            )
-+            input.expectsMediaDataInRealTime = true
-+            guard writer.canAdd(input) else { return false }
-+            writer.add(input)
++            video.expectsMediaDataInRealTime = true
++            guard writer.canAdd(video) else { return false }
++            writer.add(video)
++
++            let audioSettings: [String: Any] = [
++                AVFormatIDKey: kAudioFormatMPEG4AAC,
++                AVNumberOfChannelsKey: 1,
++                AVSampleRateKey: audioSampleRate,
++                AVEncoderBitRateKey: audioBitRate,
++            ]
++            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
++            audio.expectsMediaDataInRealTime = true
++            if writer.canAdd(audio) {
++                writer.add(audio)
++                self.audioInput = audio
++            } else {
++                self.audioInput = nil
++            }
++
 +            guard writer.startWriting() else { return false }
 +            writer.startSession(atSourceTime: .zero)
 +
 +            self.writer = writer
-+            self.videoInput = input
++            self.videoInput = video
 +            self.outputURL = url
 +            self.streamStartTimestamp = nil
 +            self.lastOutputDTS = nil
@@ -369,10 +455,94 @@ index fea9e8e..c1e8b11 100644
 +        }
 +        writer = nil
 +        videoInput = nil
++        audioInput = nil
 +        outputURL = nil
 +        streamStartTimestamp = nil
 +        lastOutputDTS = nil
 +        framesWritten = 0
++        audioSamplesWritten = 0
++    }
++
++    private static func makeAudioSampleBuffer(
++        samples: [Float],
++        sampleRate: Double,
++        presentationTime: CMTime
++    ) -> CMSampleBuffer? {
++        var asbd = AudioStreamBasicDescription(
++            mSampleRate: sampleRate,
++            mFormatID: kAudioFormatLinearPCM,
++            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagsNativeEndian,
++            mBytesPerPacket: 4,
++            mFramesPerPacket: 1,
++            mBytesPerFrame: 4,
++            mChannelsPerFrame: 1,
++            mBitsPerChannel: 32,
++            mReserved: 0
++        )
++        var formatDescription: CMAudioFormatDescription?
++        guard CMAudioFormatDescriptionCreate(
++            allocator: kCFAllocatorDefault,
++            asbd: &asbd,
++            layoutSize: 0,
++            layout: nil,
++            magicCookieSize: 0,
++            magicCookie: nil,
++            extensions: nil,
++            formatDescriptionOut: &formatDescription
++        ) == noErr, let formatDescription else {
++            return nil
++        }
++
++        let dataSize = samples.count * MemoryLayout<Float>.size
++        var blockBuffer: CMBlockBuffer?
++        guard CMBlockBufferCreateWithMemoryBlock(
++            allocator: kCFAllocatorDefault,
++            memoryBlock: nil,
++            blockLength: dataSize,
++            blockAllocator: kCFAllocatorDefault,
++            customBlockSource: nil,
++            offsetToData: 0,
++            dataLength: dataSize,
++            flags: 0,
++            blockBufferOut: &blockBuffer
++        ) == noErr, let blockBuffer else {
++            return nil
++        }
++
++        let copyStatus = samples.withUnsafeBytes { raw -> OSStatus in
++            guard let base = raw.baseAddress else { return -1 }
++            return CMBlockBufferReplaceDataBytes(
++                with: base,
++                blockBuffer: blockBuffer,
++                offsetIntoDestination: 0,
++                dataLength: dataSize
++            )
++        }
++        guard copyStatus == noErr else { return nil }
++
++        var timing = CMSampleTimingInfo(
++            duration: CMTime(value: CMTimeValue(samples.count), timescale: CMTimeScale(sampleRate)),
++            presentationTimeStamp: presentationTime,
++            decodeTimeStamp: .invalid
++        )
++        var out: CMSampleBuffer?
++        guard CMSampleBufferCreate(
++            allocator: kCFAllocatorDefault,
++            dataBuffer: blockBuffer,
++            dataReady: true,
++            makeDataReadyCallback: nil,
++            refcon: nil,
++            formatDescription: formatDescription,
++            sampleCount: samples.count,
++            sampleTimingEntryCount: 1,
++            sampleTimingArray: &timing,
++            sampleSizeEntryCount: 0,
++            sampleSizeArray: nil,
++            sampleBufferOut: &out
++        ) == noErr else {
++            return nil
++        }
++        return out
 +    }
 +}
 +

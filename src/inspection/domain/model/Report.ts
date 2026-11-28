@@ -2,7 +2,14 @@ import { type VehicleId } from '@/inspection/domain/model/Vehicle';
 
 export type ReportId = string;
 
-export type ReportStatusKind = 'pending' | 'processing' | 'ready' | 'failed' | string;
+/** pending → processing → analyzed → (generate) → ready | failed */
+export type ReportStatusKind =
+  | 'pending'
+  | 'processing'
+  | 'analyzed'
+  | 'ready'
+  | 'failed'
+  | string;
 
 export type Finding = {
   kind: string;
@@ -21,6 +28,9 @@ export type InspectionReport = {
   emailTo: string | null;
   emailSent: boolean;
   pdfReady: boolean;
+  videoUrl: string | null;
+  videoUploaded: boolean;
+  canGenerateReport: boolean;
   error: string | null;
 };
 
@@ -29,4 +39,5 @@ export type ReportAccepted = {
   status: string;
   emailTo: string;
   message: string;
+  generateReport: boolean;
 };

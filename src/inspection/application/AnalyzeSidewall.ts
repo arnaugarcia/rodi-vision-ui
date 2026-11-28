@@ -1,3 +1,4 @@
+import { recordOutboundMedia } from '@/debug/outboundMedia';
 import { imageMedia } from '@/inspection/domain/model/MediaFile';
 import { type TyreAnalysisResult } from '@/inspection/domain/model/Tyre';
 import { type TyreId, type VehicleId } from '@/inspection/domain/model/Vehicle';
@@ -16,10 +17,17 @@ export class AnalyzeSidewall {
     photoUri: string;
   }): Promise<TyreAnalysisResult> {
     const compressedUri = await this.compressor.compressImage(input.photoUri);
+    const photo = imageMedia(compressedUri, 'flanco.jpg');
+    recordOutboundMedia({
+      label: `Flanco ${input.tyreId}`,
+      kind: 'image',
+      uri: photo.uri,
+      mimeType: photo.mimeType,
+    });
     return this.gateway.analyzeTyre({
       vehicleId: input.vehicleId,
       tyreId: input.tyreId,
-      sidewallPhoto: imageMedia(compressedUri, 'flanco.jpg'),
+      sidewallPhoto: photo,
     });
   }
 }

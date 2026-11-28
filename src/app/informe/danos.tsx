@@ -30,7 +30,7 @@ export default function DanosScreen() {
   const { captureFor, phone, rayban, connected, deviceName } = useCapture();
   const capturePort = captureFor('video');
   const usingRayban = capturePort.source === 'rayban';
-  const { damageVideoUri, setDamageVideoUri } = useInforme();
+  const { damageVideoUri, setDamageVideoUri, startWalkaroundUpload } = useInforme();
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -287,8 +287,11 @@ export default function DanosScreen() {
     if (!pendingUri) {
       return;
     }
-    setDamageVideoUri(pendingUri);
+    const uri = pendingUri;
+    setDamageVideoUri(uri);
     setPendingUri(null);
+    // Subida en segundo plano: no bloquea flancos ni el resto del flujo.
+    startWalkaroundUpload(uri);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.push('/informe/flancos');
   };
@@ -348,14 +351,6 @@ export default function DanosScreen() {
   const canContinue = Boolean(damageVideoUri);
   const busy = recording || starting;
   const shutterReady = usingRayban || ready;
-  const glassesHint = starting
-    ? 'Abriendo cámara de las gafas…'
-    : recording
-      ? 'Grabando · pulsa de nuevo para parar'
-      : streamReady
-        ? 'Pulsa captura para grabar la vuelta'
-        : 'Conectando stream de las gafas…';
-
   return (
     <View style={styles.screen}>
       {usingRayban ? (
@@ -380,7 +375,8 @@ export default function DanosScreen() {
         <View style={styles.camera} />
       )}
 
-      {!pendingUri ? (
+      {/* Anillo solo con el teléfono: con gafas el yaw no se mide y el texto chocaba con el preview. */}
+      {!pendingUri && !usingRayban ? (
         <View style={styles.guideLayer} pointerEvents="none">
           <OrbitGuide
             progress={progress}
@@ -388,7 +384,6 @@ export default function DanosScreen() {
             seconds={elapsed}
             trackingYaw={orbit.tracking}
             complete={orbit.tracking ? orbit.complete : elapsed >= ORBIT_SECONDS}
-            hint={usingRayban ? glassesHint : undefined}
           />
         </View>
       ) : null}
@@ -431,16 +426,18 @@ export default function DanosScreen() {
           <Text style={styles.sheetMeta}>
             {recording && !starting
               ? usingRayban
-                ? 'Cámara de las gafas'
+                ? 'Cámara de las gafas · pulsa para parar'
                 : orbit.complete
                   ? 'Vuelta completa'
                   : orbit.tracking
                     ? 'Giro del teléfono'
                     : 'Mantén el coche centrado'
               : usingRayban
-                ? streamReady
-                  ? 'Preview gafas'
-                  : 'Esperando stream'
+                ? starting
+                  ? 'Abriendo stream…'
+                  : streamReady
+                    ? 'Preview gafas · pulsa para grabar'
+                    : 'Esperando stream de las gafas'
                 : 'Con audio · mide el giro'}
           </Text>
         </View>

@@ -124,6 +124,7 @@ export function mapReportAccepted(dto: ReportAcceptedResponseDto): ReportAccepte
     status: dto.status,
     emailTo: dto.emailTo,
     message: dto.message,
+    generateReport: Boolean(dto.generateReport),
   };
 }
 
@@ -138,6 +139,9 @@ export function mapReportStatus(dto: ReportStatusResponseDto): InspectionReport 
     emailTo: dto.emailTo ?? null,
     emailSent: Boolean(dto.emailSent),
     pdfReady: Boolean(dto.pdfReady),
+    videoUrl: dto.videoUrl ?? null,
+    videoUploaded: Boolean(dto.videoUploaded),
+    canGenerateReport: Boolean(dto.canGenerateReport),
     error: dto.error ?? null,
   };
 }

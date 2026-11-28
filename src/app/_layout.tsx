@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { CaptureProvider } from '@/capture/composition/CaptureProvider';
+import { DebugOutboundMediaPanel } from '@/debug/DebugOutboundMediaPanel';
 import { InformeProvider } from '@/state/informe';
 import { colors } from '@/theme';
 
@@ -40,6 +41,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.canvas },
           }}
         />
+        {__DEV__ ? <DebugOutboundMediaPanel /> : null}
       </InformeProvider>
     </CaptureProvider>
   );

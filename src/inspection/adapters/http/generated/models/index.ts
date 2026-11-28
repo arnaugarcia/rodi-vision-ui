@@ -139,6 +139,10 @@ export interface ReportAcceptedResponse {
      * 
      */
     message: string;
+    /**
+     * 
+     */
+    generateReport: boolean;
 }
 /**
  * 
@@ -182,6 +186,18 @@ export interface ReportStatusResponse {
      * 
      */
     pdfReady: boolean;
+    /**
+     * 
+     */
+    videoUrl?: string | null;
+    /**
+     * 
+     */
+    videoUploaded: boolean;
+    /**
+     * True when POST .../reports/{reportId} can be called
+     */
+    canGenerateReport: boolean;
     /**
      * 
      */

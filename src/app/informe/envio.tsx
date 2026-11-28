@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,8 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { StepHeader } from '@/components/StepHeader';
-import { getInspectionServices } from '@/inspection/composition/createInspectionServices';
-import { InspectionError } from '@/inspection/domain/model/InspectionError';
 import { type InspectionReport } from '@/inspection/domain/model/Report';
 import { useInforme } from '@/state/informe';
 import { TIRES } from '@/tires';
@@ -29,99 +27,119 @@ function isValidEmail(value: string) {
   return EMAIL_PATTERN.test(value.trim());
 }
 
-function statusLabel(status: string) {
+function analysisStatusLabel(status: string) {
   switch (status.toLowerCase()) {
     case 'pending':
       return 'En cola…';
     case 'processing':
-      return 'Procesando vídeo e informe…';
+      return 'Analizando vídeo (Whisper)…';
+    case 'analyzed':
+      return 'Análisis listo';
     case 'ready':
       return 'Informe listo';
     case 'failed':
-      return 'El informe ha fallado';
+      return 'Ha fallado';
     default:
       return status;
   }
 }
 
+function walkaroundLabel(phase: string, status: InspectionReport | null) {
+  switch (phase) {
+    case 'uploading':
+      return 'Subiendo el vídeo 360…';
+    case 'analyzing':
+      return status
+        ? analysisStatusLabel(status.status)
+        : 'Vídeo enviado; analizando en el servidor…';
+    case 'analyzed':
+      return 'Análisis listo — puedes generar el informe';
+    case 'generating':
+      return status?.status.toLowerCase() === 'ready'
+        ? 'Informe listo'
+        : 'Generando PDF y enviando…';
+    case 'ready':
+      return 'Informe listo';
+    case 'failed':
+      return 'La subida, el análisis o el informe han fallado';
+    default:
+      return 'El vídeo 360 aún no se ha enviado';
+  }
+}
+
 export default function EnvioScreen() {
   const insets = useSafeAreaInsets();
-  const { plateUri, damageVideoUri, tirePhotos, vehicle, reset } = useInforme();
+  const {
+    plateUri,
+    damageVideoUri,
+    tirePhotos,
+    vehicle,
+    walkaroundUpload,
+    retryWalkaroundUpload,
+    generateWalkaroundReport,
+    reset,
+  } = useInforme();
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [reportStatus, setReportStatus] = useState<InspectionReport | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const celebratedReadyRef = useRef(false);
 
   const tireCount = TIRES.filter((tire) => Boolean(tirePhotos[tire.id])).length;
   const emailOk = isValidEmail(email);
   const showEmailError = touched && email.trim().length > 0 && !emailOk;
-  const canSend = emailOk && Boolean(vehicle?.id) && Boolean(damageVideoUri);
+  const phase = walkaroundUpload.phase;
+  const reportStatus = walkaroundUpload.status;
+  const error = localError ?? walkaroundUpload.error;
+  const analyzing = phase === 'uploading' || phase === 'analyzing';
+  const generating = phase === 'generating';
+  const inFlight = analyzing || generating;
+  const canRetryGenerate =
+    phase === 'failed' &&
+    Boolean(walkaroundUpload.reportId) &&
+    Boolean(reportStatus?.canGenerateReport || reportStatus?.status.toLowerCase() === 'analyzed');
+  const canRetryUpload =
+    Boolean(damageVideoUri) && Boolean(vehicle?.id) && phase === 'failed' && !canRetryGenerate;
+  const canGenerate = phase === 'analyzed';
+
+  useEffect(() => {
+    if (phase !== 'ready' || celebratedReadyRef.current) {
+      return;
+    }
+    celebratedReadyRef.current = true;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }, [phase]);
 
   const finish = () => {
     reset();
     router.replace('/');
   };
 
-  const sendInforme = async () => {
+  const sendReport = () => {
     setTouched(true);
-    setError(null);
-    if (!emailOk) {
-      return;
-    }
-    if (!vehicle?.id) {
-      setError('Falta registrar el vehículo (paso matrícula).');
-      return;
-    }
-    if (!damageVideoUri) {
-      setError('Falta el vídeo 360 del paso de daños.');
-      return;
-    }
-
+    setLocalError(null);
     const recipient = email.trim();
-    setSending(true);
-    setReportStatus(null);
-    try {
-      const result = await getInspectionServices().submitWalkaroundReport.execute(
-        {
-          vehicleId: vehicle.id,
-          emailTo: recipient,
-          videoUri: damageVideoUri,
-        },
-        (status) => setReportStatus(status),
-      );
-
-      if (result.status.status.toLowerCase() === 'failed') {
-        setError(result.status.error || 'El backend no ha podido generar el informe.');
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        return;
-      }
-
-      setSentTo(result.status.emailTo || recipient);
-      setReportStatus(result.status);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (cause) {
-      const message =
-        cause instanceof InspectionError
-          ? cause.message
-          : 'No se ha podido enviar el informe. Inténtalo de nuevo.';
-      setError(message);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally {
-      setSending(false);
-    }
+    generateWalkaroundReport(emailOk ? recipient : undefined);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   };
 
-  if (sentTo) {
+  const retryUpload = () => {
+    setTouched(true);
+    setLocalError(null);
+    retryWalkaroundUpload();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  };
+
+  if (phase === 'ready') {
     const findings = reportStatus?.findings?.length ?? 0;
+    const destination = reportStatus?.emailTo || email.trim() || 'el servidor';
     return (
       <View style={styles.screen}>
         <StepHeader stepIndex={3} title="Informe enviado" onBack={finish} />
         <View style={styles.content}>
           <Text style={styles.lead}>Listo</Text>
           <Text style={styles.body}>
-            El informe se ha enviado a {sentTo}
+            El informe se ha procesado
+            {destination !== 'el servidor' ? ` y se enviará a ${destination}` : ''}
             {reportStatus?.pdfReady ? ' (PDF generado)' : ''}.
           </Text>
           {vehicle?.plate || vehicle?.brand ? (
@@ -140,6 +158,8 @@ export default function EnvioScreen() {
     );
   }
 
+  const findingsCount = reportStatus?.findings?.length ?? 0;
+
   return (
     <View style={styles.screen}>
       <StepHeader stepIndex={3} title="Enviar informe" onBack={() => router.back()} />
@@ -148,10 +168,10 @@ export default function EnvioScreen() {
         style={styles.flex}
       >
         <View style={styles.content}>
-          <Text style={styles.lead}>Email del cliente</Text>
+          <Text style={styles.lead}>Vídeo 360 e informe</Text>
           <Text style={styles.body}>
-            El backend procesará el vídeo 360, generará el PDF con vehículo y flancos, y lo enviará
-            por correo.
+            El vídeo se analiza al confirmarlo en daños. Aquí generas el PDF y el email cuando el
+            análisis esté listo.
           </Text>
 
           {vehicle?.plate || vehicle?.brand ? (
@@ -160,34 +180,11 @@ export default function EnvioScreen() {
             </Text>
           ) : null}
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Correo electrónico</Text>
-            <TextInput
-              accessibilityLabel="Email del cliente"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              keyboardType="email-address"
-              onBlur={() => setTouched(true)}
-              onChangeText={(value) => {
-                setEmail(value);
-                if (error) {
-                  setError(null);
-                }
-              }}
-              placeholder="cliente@email.com"
-              placeholderTextColor={colors.disabledText}
-              style={[styles.input, showEmailError ? styles.inputError : null]}
-              textContentType="emailAddress"
-              value={email}
-            />
-            {showEmailError ? (
-              <Text style={styles.fieldError}>Introduce un email válido.</Text>
-            ) : null}
-          </View>
-
           <View style={styles.summary}>
-            <Text style={styles.summaryTitle}>Se enviará</Text>
+            <Text style={styles.summaryTitle}>{walkaroundLabel(phase, reportStatus)}</Text>
+            {phase === 'analyzed' && findingsCount > 0 ? (
+              <Text style={styles.summaryMeta}>{findingsCount} hallazgo(s) en el análisis.</Text>
+            ) : null}
             <View style={styles.thumbs}>
               {plateUri ? (
                 <Image contentFit="cover" source={{ uri: plateUri }} style={styles.thumb} />
@@ -203,6 +200,34 @@ export default function EnvioScreen() {
             </View>
           </View>
 
+          {(canGenerate || canRetryGenerate || canRetryUpload) && !generating ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Email (opcional)</Text>
+              <TextInput
+                accessibilityLabel="Email del cliente"
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                onBlur={() => setTouched(true)}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  if (localError) {
+                    setLocalError(null);
+                  }
+                }}
+                placeholder="cliente@email.com"
+                placeholderTextColor={colors.disabledText}
+                style={[styles.input, showEmailError ? styles.inputError : null]}
+                textContentType="emailAddress"
+                value={email}
+              />
+              {showEmailError ? (
+                <Text style={styles.fieldError}>Introduce un email válido.</Text>
+              ) : null}
+            </View>
+          ) : null}
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {!vehicle?.id ? (
             <Text style={styles.fieldError}>
@@ -215,22 +240,34 @@ export default function EnvioScreen() {
         </View>
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          {sending ? (
+          {inFlight ? (
             <View style={styles.sending}>
               <ActivityIndicator color={colors.ink} />
-              <Text style={styles.sendingLabel}>
-                {reportStatus ? statusLabel(reportStatus.status) : 'Subiendo vídeo…'}
-              </Text>
+              <Text style={styles.sendingLabel}>{walkaroundLabel(phase, reportStatus)}</Text>
             </View>
-          ) : (
+          ) : null}
+          {canGenerate || canRetryGenerate ? (
             <PrimaryButton
-              disabled={!canSend}
-              label="Enviar informe"
-              onPress={() => void sendInforme()}
+              label={canRetryGenerate ? 'Reintentar informe' : 'Generar y enviar informe'}
+              onPress={sendReport}
             />
-          )}
+          ) : null}
+          {canRetryUpload ? (
+            <PrimaryButton label="Reintentar subida del vídeo" onPress={retryUpload} />
+          ) : null}
+          {phase === 'idle' && damageVideoUri ? (
+            <PrimaryButton
+              label="Analizar vídeo ahora"
+              onPress={() => {
+                setLocalError(null);
+                retryWalkaroundUpload();
+              }}
+            />
+          ) : null}
           <Pressable accessibilityRole="button" onPress={finish} style={styles.skip}>
-            <Text style={styles.skipLabel}>Terminar sin enviar</Text>
+            <Text style={styles.skipLabel}>
+              {inFlight ? 'Continuar en segundo plano' : 'Terminar sin enviar'}
+            </Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -310,6 +347,10 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
   },
+  summaryMeta: {
+    color: colors.muted,
+    fontSize: 15,
+  },
   thumbs: {
     flexDirection: 'row',
     gap: 8,
@@ -353,7 +394,8 @@ const styles = StyleSheet.create({
   },
   sendingLabel: {
     color: colors.ink,
-    fontSize: 17,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '600',
   },
   skip: {
