@@ -27,7 +27,7 @@ export class SubmitWalkaroundReport {
   ) {}
 
   /**
-   * Comprime y sube el 360 (analyze only).
+   * Comprime y sube el 360 sin generar PDF (`generateReport=false`).
    * El análisis (Whisper/findings) corre en servidor; el informe se pide aparte.
    */
   async upload(input: {
@@ -47,6 +47,7 @@ export class SubmitWalkaroundReport {
       vehicleId: input.vehicleId,
       video,
       emailTo: input.emailTo,
+      generateReport: false,
     });
   }
 

@@ -124,6 +124,7 @@ export function mapReportAccepted(dto: ReportAcceptedResponseDto): ReportAccepte
     status: dto.status,
     emailTo: dto.emailTo,
     message: dto.message,
+    generateReport: Boolean(dto.generateReport),
   };
 }
 

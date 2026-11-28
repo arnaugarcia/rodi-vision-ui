@@ -32,6 +32,10 @@ export interface CreateVideoReportApiVehiclesVehicleIdReportsVideoPostRequest {
      * Override recipient (default REPORT_EMAIL_TO)
      */
     emailTo?: string | null;
+    /**
+     * true (default): analyze + PDF + email. false: analyze only; PDF later via POST .../reports/{reportId}
+     */
+    generateReport?: boolean;
 }
 
 export interface GenerateReportApiVehiclesVehicleIdReportsReportIdPostRequest {
@@ -133,6 +137,10 @@ export class ReportsApi extends runtime.BaseAPI {
             formParams.append('emailTo', requestParameters['emailTo'] as any);
         }
 
+        if (requestParameters['generateReport'] != null) {
+            formParams.append('generateReport', requestParameters['generateReport'] as any);
+        }
+
 
         let urlPath = `/api/vehicles/{vehicle_id}/reports/video`;
         urlPath = urlPath.replace('{vehicle_id}', encodeURIComponent(String(requestParameters['vehicleId'])));
@@ -147,7 +155,7 @@ export class ReportsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Upload an operator walk-around video for a registered vehicle. Always starts analyze only (Whisper → findings → playable URL). When `canGenerateReport` is true, call `POST .../reports/{reportId}` to build the PDF and email. Poll `GET .../reports/{reportId}` for status.
+     * Upload an operator walk-around video for a registered vehicle. By default (`generateReport=true`) runs the full pipeline (Whisper → findings → PDF → email). Set `generateReport=false` to only analyze the video (transcript / findings / playable URL); then call `POST .../reports/{reportId}` when you want the PDF. Poll `GET .../reports/{reportId}` — use `canGenerateReport` to know if generate can be requested.
      * Upload inspection / 360 video for a vehicle
      */
     async createVideoReportApiVehiclesVehicleIdReportsVideoPostRaw(requestParameters: CreateVideoReportApiVehiclesVehicleIdReportsVideoPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReportAcceptedResponse>> {
@@ -158,7 +166,7 @@ export class ReportsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Upload an operator walk-around video for a registered vehicle. Always starts analyze only (Whisper → findings → playable URL). When `canGenerateReport` is true, call `POST .../reports/{reportId}` to build the PDF and email. Poll `GET .../reports/{reportId}` for status.
+     * Upload an operator walk-around video for a registered vehicle. By default (`generateReport=true`) runs the full pipeline (Whisper → findings → PDF → email). Set `generateReport=false` to only analyze the video (transcript / findings / playable URL); then call `POST .../reports/{reportId}` when you want the PDF. Poll `GET .../reports/{reportId}` — use `canGenerateReport` to know if generate can be requested.
      * Upload inspection / 360 video for a vehicle
      */
     async createVideoReportApiVehiclesVehicleIdReportsVideoPost(requestParameters: CreateVideoReportApiVehiclesVehicleIdReportsVideoPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReportAcceptedResponse> {
@@ -221,7 +229,7 @@ export class ReportsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Builds the Rodi PDF and emails it. Call after `POST .../video`, when GET shows `canGenerateReport=true` (typically status=`analyzed`).
+     * Builds the Rodi PDF and emails it. Call after `POST .../video` with `generateReport=false`, when GET shows `canGenerateReport=true` (typically status=`analyzed`).
      * Generate PDF + email for an uploaded/analyzed video
      */
     async generateReportApiVehiclesVehicleIdReportsReportIdPostRaw(requestParameters: GenerateReportApiVehiclesVehicleIdReportsReportIdPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ReportAcceptedResponse>> {
@@ -232,7 +240,7 @@ export class ReportsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Builds the Rodi PDF and emails it. Call after `POST .../video`, when GET shows `canGenerateReport=true` (typically status=`analyzed`).
+     * Builds the Rodi PDF and emails it. Call after `POST .../video` with `generateReport=false`, when GET shows `canGenerateReport=true` (typically status=`analyzed`).
      * Generate PDF + email for an uploaded/analyzed video
      */
     async generateReportApiVehiclesVehicleIdReportsReportIdPost(requestParameters: GenerateReportApiVehiclesVehicleIdReportsReportIdPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ReportAcceptedResponse> {
